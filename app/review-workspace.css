@@ -4762,7 +4762,6 @@ html[data-review-theme="dark"] .human-workspace .theme-sun {
   .human-workspace .last-action-error > span {
     overflow: visible;
     overflow-wrap: anywhere;
-    text-overflow: clip;
     white-space: normal;
   }
 

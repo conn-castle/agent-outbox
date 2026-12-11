@@ -1326,7 +1326,7 @@ function mutationFailureMessage(
       submission.inputItemIds.length > 1
         ? `${submission.inputItemIds.length} reviews`
         : quotedSubject;
-    // Put the outcome first so it fits in the compact desktop alert.
+    // The outcome comes first: the bar shows one line and cuts off the rest.
     return unconfirmed
       ? `Undo not confirmed for ${restored}: ${message}`
       : `Could not restore ${restored}: ${message}`;
