@@ -28,12 +28,6 @@ Deferred defects, maintainability refactors, technical debt, risks, and engineer
 ## Open issues
 
 <!-- ENTRIES START -->
-- Issue 2026-11-21 review-error-dismiss-touch-target: Review action error dismiss control is small on phones
-    Priority: Low. Area: human review queue
-    Description: The dismiss button on the floating error alert measures about 27 by 27 CSS pixels at 360px. It sits over the queue, where taps outside the alert can reach the underlying content.
-    Open question: How should the alert fit a larger dismiss target alongside its message?
-    Notes: Reported in [PR #318](https://github.com/conn-castle/agent-outbox/pull/318#pullrequestreview-6006396425). The button was the same size before the mobile Undo header change.
-
 - Issue 2026-11-19 sentry-cli-two-majors: Release builds use two major versions of the Sentry CLI
     Priority: Low. Area: dependencies / Sentry
     Description: `pnpm-lock.yaml` resolves `@sentry/cli` 2.58.6 for `@sentry/bundler-plugins` 10.78.0, and `package.json` pins `@sentry/cli` 3.8.0 for `pnpm exec sentry-cli`. `next.config.ts` lets the build plugin create and finalize the Sentry release, and `scripts/worker-deploy.mjs` injects and uploads source maps with the pinned CLI.
@@ -48,11 +42,6 @@ Deferred defects, maintainability refactors, technical debt, risks, and engineer
     Priority: Medium. Area: CI / Cloudflare Worker
     Description: With `next` 16.4.6 and `@opennextjs/cloudflare` 1.20.8, `make check`, `make browser`, `corepack pnpm run worker:dry-run` and every required check on PR #309 passed, but the built Worker under local `wrangler dev` answered Next-routed requests with 500 (`Unexpected loadManifest(/.next/server/preview-props.json) call!`). The browser suite serves the Node-hosted app (`scripts/node-server.mjs`); the first run of a built Worker is the release workflow's 0% smoke, after production migrations.
     Open question: Where should a built Worker be run before a release?
-
-- Issue 2026-11-16 review-error-one-line-on-touch: Review action errors show one cut-off line with the rest only in a tooltip
-    Priority: Low. Area: human review queue
-    Description: `.last-action-error` shows one ellipsized line (`max-width: 8.5rem` on phones) and carries the full message only in its `title`. In the mobile browser project a 139-character message showed its first 16 characters.
-    Open question: Where should the full message be readable on a touch device?
 
 - Issue 2026-11-16 review-fixture-state-cookie-trimmed: Browser fixture drops answered items past its cookie limit
     Priority: Low. Area: browser test fixture
