@@ -90,6 +90,47 @@ jobs:
       - name: Set up dependencies
         run: make setup
 
+      - name: Build Cloudflare Worker
+        run: corepack pnpm run worker:build
+
+      - name: Smoke test built Cloudflare Worker
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        shell: bash
+        run: |
+          corepack pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 \
+            --infer-origin-from-routes=false --env-file /dev/null &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true; wait "$worker_pid" || true' EXIT
+
+          # /contact is rendered by Next.js on demand and needs no provider credentials.
+          url=http://127.0.0.1:8787/contact
+          deadline=$((SECONDS + 60))
+          until response=$(curl --silent --noproxy '*' --max-time 10 --write-out '\n%{http_code}' "$url"); do
+            curl_status=$?
+            # Retry only connection refusals while Wrangler starts up.
+            if (( curl_status != 7 )); then
+              echo "::error::GET /contact failed (curl exit $curl_status)."
+              exit 1
+            fi
+            if ! kill -0 "$worker_pid" 2>/dev/null || (( SECONDS >= deadline )); then
+              echo "::error::Wrangler exited or timed out before serving /contact."
+              exit 1
+            fi
+            sleep 1
+          done
+
+          status=${response##*$'\n'}
+          if [[ "$status" != 200 ]]; then
+            echo "::error::GET /contact returned HTTP $status, expected HTTP 200."
+            exit 1
+          fi
+          if [[ "$response" != *'>Talk to the people building Agent Outbox.</h1>'* ]]; then
+            echo "::error::GET /contact did not render the contact page heading."
+            exit 1
+          fi
+          echo "Built Cloudflare Worker served /contact (HTTP 200)."
+
       - name: Run release-only verification
         run: make package-check marketing-verify
 
