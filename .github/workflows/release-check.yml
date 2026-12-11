@@ -90,6 +90,64 @@ jobs:
       - name: Set up dependencies
         run: make setup
 
+      - name: Build Cloudflare Worker
+        run: corepack pnpm run worker:build
+
+      - name: Smoke test built Cloudflare Worker
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          setsid corepack pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 \
+            --infer-origin-from-routes=false --env-file /dev/null &
+          worker_pid=$!
+          cleanup() {
+            kill -TERM -- "-$worker_pid" 2>/dev/null || true
+            for _ in 1 2 3 4 5; do
+              kill -0 -- "-$worker_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL -- "-$worker_pid" 2>/dev/null || true
+            wait "$worker_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          # /contact is rendered by Next.js on demand and needs no provider credentials.
+          url=http://127.0.0.1:8787/contact
+          deadline=$((SECONDS + 60))
+          while :; do
+            remaining=$((deadline - SECONDS))
+            if (( remaining <= 0 )) || ! kill -0 "$worker_pid" 2>/dev/null; then
+              echo "::error::Wrangler exited or timed out before serving /contact."
+              exit 1
+            fi
+            # Wrangler can accept and queue requests before the Worker is ready.
+            if response=$(curl --silent --noproxy '*' --max-time "$remaining" --write-out '\n%{http_code}' "$url"); then
+              break
+            else
+              curl_status=$?
+            fi
+            # The starting proxy can also close or reset a connection.
+            if (( curl_status != 7 && curl_status != 52 && curl_status != 56 )); then
+              echo "::error::GET /contact failed (curl exit $curl_status)."
+              exit 1
+            fi
+            sleep 1
+          done
+
+          status=${response##*$'\n'}
+          if [[ "$status" != 200 ]]; then
+            echo "::error::GET /contact returned HTTP $status, expected HTTP 200."
+            exit 1
+          fi
+          if [[ "$response" != *'>Talk to the people building Agent Outbox.</h1>'* ]]; then
+            echo "::error::GET /contact did not render the contact page heading."
+            exit 1
+          fi
+          echo "Built Cloudflare Worker served /contact (HTTP 200)."
+
       - name: Run release-only verification
         run: make package-check marketing-verify
 

@@ -38,11 +38,6 @@ Deferred defects, maintainability refactors, technical debt, risks, and engineer
     Description: `pnpm-lock.yaml` resolves `@opentelemetry/sdk-trace-base` 2.11.0 for `@sentry/node`, `@sentry/node-core` and `@sentry/opentelemetry`, and records it as `deprecated: Use @opentelemetry/sdk-trace package`.
     Open question: Should the deprecated version be replaced before a Sentry update replaces it?
 
-- Issue 2026-11-19 built-worker-not-run-before-release: No pull request check runs the built Worker
-    Priority: Medium. Area: CI / Cloudflare Worker
-    Description: With `next` 16.4.6 and `@opennextjs/cloudflare` 1.20.8, `make check`, `make browser`, `corepack pnpm run worker:dry-run` and every required check on PR #309 passed, but the built Worker under local `wrangler dev` answered Next-routed requests with 500 (`Unexpected loadManifest(/.next/server/preview-props.json) call!`). The browser suite serves the Node-hosted app (`scripts/node-server.mjs`); the first run of a built Worker is the release workflow's 0% smoke, after production migrations.
-    Open question: Where should a built Worker be run before a release?
-
 - Issue 2026-11-16 review-fixture-state-cookie-trimmed: Browser fixture drops answered items past its cookie limit
     Priority: Low. Area: browser test fixture
     Description: `fixtureResolvedItemsCookieValue` keeps only the newest records that fit 3,500 bytes (at most 50) and drops the rest without reporting it. Called directly with 20 answered items it kept 14. A dropped item falls back to its seeded state, and its record's `mutationId`, which is what recognizes a repeated answer, is lost with it.

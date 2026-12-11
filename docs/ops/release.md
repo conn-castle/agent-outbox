@@ -175,14 +175,19 @@ The CI matrix must include every project declared in `playwright.config.ts`.
 Structural verification checks the matrix against its explicit project names and
 fails when a computed or dynamic configuration prevents verifying coverage.
 
-The `make release-check` job needs the `check` and `go-check` jobs, then runs
-`make package-check marketing-verify`. Those targets together equal the
-canonical Makefile `release-check` prerequisites; standalone local
-`make release-check` still runs them all. A first-step prerequisite-result guard
-makes this job fail when a needed job failed or was skipped, instead of
-reporting a skipped required check as successful. Production certification
-retains all suites, including migration replay followed by the database
-verification suite.
+The `make release-check` job needs the `check` and `go-check` jobs. A first-step
+guard requires both jobs to succeed. It then builds the OpenNext Cloudflare
+Worker and runs it with local Wrangler on loopback. The smoke check requires
+HTTP 200 and the contact page heading from Next.js on `GET /contact`. This
+credential-free build exercises public Next.js routing before production
+migrations. The 0% candidate smoke later exercises the production-configured
+Worker, including routes through Clerk middleware.
+
+The job also runs `make package-check marketing-verify`. Those targets and the
+two prerequisite jobs cover the canonical Makefile `release-check` targets,
+which standalone local `make release-check` continues to run. Production
+certification also runs migration replay followed by the database verification
+suite.
 
 Release Check cancels superseded PR runs in a group per PR number. Its literal
 workflow-specific prefix avoids caller-context collisions, and every non-PR run
@@ -235,9 +240,9 @@ delete them.
    version from `package.json`, and require public-repository plus Homebrew tap
    access.
 2. Rerun the reusable certification workflow on that SHA: `make check`,
-   `make go-check`, `make release-check` (package and marketing verification),
-   `make browser`, and `make migration-replay` followed by database
-   verification.
+   `make go-check`, `make release-check` (built Worker smoke, package and
+   marketing verification), `make browser`, and `make migration-replay` followed
+   by database verification.
 3. Create or verify an ephemeral local `v<package.json version>` tag on the
    exact candidate, build the four macOS/Linux archives and `checksums.txt` with
    pinned GoReleaser, render `Casks/agent-outbox.rb` from those checksums
