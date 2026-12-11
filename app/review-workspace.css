@@ -4742,15 +4742,33 @@ html[data-review-theme="dark"] .human-workspace .theme-sun {
     border-color: var(--review-accent-light);
     background: var(--review-accent-light);
   }
+}
 
+@media (max-width: 800px), (hover: none) {
   .human-workspace .last-action-error {
     position: fixed;
     right: 1rem;
     bottom: 1rem;
+    max-width: min(24rem, calc(100% - 2rem));
+    gap: 0.5rem;
+    border-radius: 0.65rem;
     background:
       linear-gradient(rgba(181, 43, 49, 0.18), rgba(181, 43, 49, 0.18)),
       var(--review-ink);
     box-shadow: 0 0.8rem 2rem rgba(17, 22, 23, 0.22);
+    font-size: var(--queue-type-meta);
+  }
+
+  .human-workspace .last-action-error > span {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .human-workspace .last-action-error > button {
+    width: 2.75rem;
+    height: 2.75rem;
   }
 
   .human-workspace:has(.last-action-error) {
@@ -4827,10 +4845,6 @@ html[data-review-theme="dark"] .human-workspace .theme-sun {
     background: var(--review-paper-soft);
     color: var(--review-muted);
     cursor: pointer;
-  }
-
-  .human-workspace .last-action-error {
-    max-width: 8.5rem;
   }
 
   .human-workspace .app-location > span {

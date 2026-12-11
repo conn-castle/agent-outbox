@@ -1076,23 +1076,60 @@ for (const [code, message] of [
   });
 }
 
-test("temporarily failed undo keeps Undo available for retry", async ({
-  page
+test("a failed Undo alert can be dismissed while Undo stays available for retry", async ({
+  page,
+  isMobile
 }) => {
-  const [, action] = actions[0];
-  await openQueue(page);
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 });
+  const [title, action] = actions[2];
+  const initial = await openQueue(page);
   await answer(page, action);
-  await page.route("**/human/mutations", (route) =>
-    route.fulfill({ status: 503, body: "Service Unavailable" })
-  );
-  await undo(page);
-  await expect(page.locator(".last-action-error")).toContainText(
-    "temporarily unavailable"
-  );
+  await page.route("**/human/mutations", (route) => route.abort());
+  await page.getByTestId("last-answer-undo").click();
+  const message = `Undo not confirmed for “${title}”: Agent Outbox could not be reached. Check your connection and try again.`;
+  const alert = page.getByRole("alert").filter({ hasText: message });
+  await expect(alert).toBeInViewport({ ratio: 1 });
   await page.unroute("**/human/mutations");
-  await expect(
-    page.getByRole("button", { name: `Undo “${action}”`, exact: true })
-  ).toBeVisible();
+
+  const dismiss = alert.getByRole("button", { name: "Dismiss error" });
+  if (isMobile) {
+    expect(
+      await alert
+        .getByText(message, { exact: true })
+        .evaluate(
+          (text) =>
+            text.scrollWidth <= text.clientWidth &&
+            text.scrollHeight <= text.clientHeight
+        )
+    ).toBe(true);
+    const { x, y, width, height } = (await dismiss.boundingBox())!;
+    expect(width).toBeGreaterThanOrEqual(44);
+    expect(height).toBeGreaterThanOrEqual(44);
+
+    const tap = { x: x + 8, y: y + height / 2 };
+    const queueAction = page.getByRole("button", {
+      name: "Approve follow-up",
+      exact: true
+    });
+    expect(
+      await queueAction.evaluate((button, point) => {
+        const rect = button.getBoundingClientRect();
+        window.scrollBy({
+          top: rect.top + rect.height / 2 - point.y,
+          behavior: "instant"
+        });
+        return document.elementsFromPoint(point.x, point.y).includes(button);
+      }, tap)
+    ).toBe(true);
+    await page.touchscreen.tap(tap.x, tap.y);
+  } else {
+    await expect(alert).toHaveAttribute("title", message);
+    await dismiss.click();
+  }
+  await expect(alert).toHaveCount(0);
+  await expectQueueMembership(page, without(initial, title));
+  await expectUndoOffered(page, action);
+  await expect(page.getByTestId("last-answer-undo")).toBeEnabled();
 });
 
 test("mobile view sheets shield the sticky header and failed Undo alert", async ({
