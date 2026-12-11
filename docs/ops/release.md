@@ -178,9 +178,10 @@ fails when a computed or dynamic configuration prevents verifying coverage.
 The `make release-check` job needs the `check` and `go-check` jobs. A first-step
 guard requires both jobs to succeed. It then builds the OpenNext Cloudflare
 Worker and runs it with local Wrangler on loopback. The smoke check requires
-HTTP 200 and the contact page heading from Next.js on `GET /contact`. It uses no
-live credentials or database and runs on pull requests and during release
-certification, before production migrations.
+HTTP 200 and the contact page heading from Next.js on `GET /contact`. This
+credential-free build exercises public Next.js routing before production
+migrations. The 0% candidate smoke later exercises the production-configured
+Worker, including routes through Clerk middleware.
 
 The job also runs `make package-check marketing-verify`. Those targets and the
 two prerequisite jobs cover the canonical Makefile `release-check` targets,
@@ -239,9 +240,9 @@ delete them.
    version from `package.json`, and require public-repository plus Homebrew tap
    access.
 2. Rerun the reusable certification workflow on that SHA: `make check`,
-   `make go-check`, `make release-check` (package and marketing verification),
-   `make browser`, and `make migration-replay` followed by database
-   verification.
+   `make go-check`, `make release-check` (built Worker smoke, package and
+   marketing verification), `make browser`, and `make migration-replay` followed
+   by database verification.
 3. Create or verify an ephemeral local `v<package.json version>` tag on the
    exact candidate, build the four macOS/Linux archives and `checksums.txt` with
    pinned GoReleaser, render `Casks/agent-outbox.rb` from those checksums

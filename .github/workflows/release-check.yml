@@ -98,10 +98,21 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
         shell: bash
         run: |
-          corepack pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 \
+          set -euo pipefail
+
+          setsid corepack pnpm exec wrangler dev --local --ip 127.0.0.1 --port 8787 \
             --infer-origin-from-routes=false --env-file /dev/null &
           worker_pid=$!
-          trap 'kill "$worker_pid" 2>/dev/null || true; wait "$worker_pid" || true' EXIT
+          cleanup() {
+            kill -TERM -- "-$worker_pid" 2>/dev/null || true
+            for _ in 1 2 3 4 5; do
+              kill -0 -- "-$worker_pid" 2>/dev/null || break
+              sleep 1
+            done
+            kill -KILL -- "-$worker_pid" 2>/dev/null || true
+            wait "$worker_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
 
           # /contact is rendered by Next.js on demand and needs no provider credentials.
           url=http://127.0.0.1:8787/contact
@@ -118,7 +129,8 @@ jobs:
             else
               curl_status=$?
             fi
-            if (( curl_status != 7 )); then
+            # The starting proxy can also close or reset a connection.
+            if (( curl_status != 7 && curl_status != 52 && curl_status != 56 )); then
               echo "::error::GET /contact failed (curl exit $curl_status)."
               exit 1
             fi

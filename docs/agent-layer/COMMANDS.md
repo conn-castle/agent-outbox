@@ -732,6 +732,8 @@ print configured values.
 make setup
 make check
 make go-check
+corepack pnpm run worker:build
+# Run the workflow's local Wrangler /contact smoke step.
 make package-check marketing-verify
 make browser
 make migration-replay
@@ -743,10 +745,11 @@ Run from: GitHub Actions checkout root Prerequisites: Workflow provisions Node
 provides a raw `postgres:17` service for migration replay and database verification.
 Notes: `.github/workflows/release-check.yml` serves PRs, pushes to `main`, manual
 dispatch, and production certification with read-only repository permissions.
-The workflow runs each verification lane once; `make release-check` waits for
-check/go-check and runs only package/marketing verification after its prerequisite
-result guard succeeds. See [CI gates](../ops/release.md#ci-gates) for the
-browser matrix, required aggregate, and concurrency rules.
+The `make release-check` job waits for `check` and `go-check`, then builds and
+smokes the Worker before package and marketing verification. The workflow has
+the Wrangler command and response assertions. See the
+[Worker smoke step](../../.github/workflows/release-check.yml) and
+[CI gates](../ops/release.md#ci-gates).
 
 - GitHub Actions Policy gates
 
