@@ -4745,12 +4745,21 @@ html[data-review-theme="dark"] .human-workspace .theme-sun {
 }
 
 @media (max-width: 800px), (hover: none) {
+  .human-workspace:has(.last-action-error) {
+    --last-action-error-max-height: min(8rem, calc(100dvh - 2rem));
+    padding-bottom: calc(var(--last-action-error-max-height) + 1rem);
+  }
+
   .human-workspace .last-action-error {
     position: fixed;
     right: 1rem;
     bottom: 1rem;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) auto;
     max-width: min(24rem, calc(100% - 2rem));
+    max-height: var(--last-action-error-max-height);
     gap: 0.5rem;
+    padding-block: 0.45rem;
     border-radius: 0.65rem;
     background:
       linear-gradient(rgba(181, 43, 49, 0.18), rgba(181, 43, 49, 0.18)),
@@ -4760,18 +4769,17 @@ html[data-review-theme="dark"] .human-workspace .theme-sun {
   }
 
   .human-workspace .last-action-error > span {
-    overflow: visible;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     overflow-wrap: anywhere;
+    text-overflow: clip;
     white-space: normal;
   }
 
   .human-workspace .last-action-error > button {
     width: 2.75rem;
     height: 2.75rem;
-  }
-
-  .human-workspace:has(.last-action-error) {
-    padding-bottom: 4.75rem;
   }
 }
 
