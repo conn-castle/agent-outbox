@@ -1,6 +1,6 @@
 .PHONY: help bootstrap setup doctor dev fix format lint typecheck test test-database browser release-preflight marketing marketing-approve marketing-check marketing-verify build smoke smoke-runtime hosted-health billing-smoke migration-validate migration-migrate migration-replay contract-generate contract-check go-build go-test go-lint go-fmt go-fmt-check go-check package-check cli-release-dist check release-check clean
 
-GORELEASER_MODULE := github.com/goreleaser/goreleaser/v2@v2.16.0
+GORELEASER_MODULE := github.com/goreleaser/goreleaser/v2@v2.20.6
 CLI_VERSION ?= 0.0.0-dev
 CLI_COMMIT ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || printf unknown)
 CLI_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -153,8 +153,11 @@ cli-release-dist:
 	@test -n "$(RELEASE_TAG)" || { echo 'RELEASE_TAG=vX.Y.Z is required' >&2; exit 64; }
 	@printf '%s' "$(RELEASE_TAG)" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$' || { echo 'RELEASE_TAG must be a stable vX.Y.Z tag' >&2; exit 64; }
 	@test "$$(git rev-list -n 1 "$(RELEASE_TAG)")" = "$$(git rev-parse HEAD)" || { echo 'RELEASE_TAG must point at HEAD' >&2; exit 64; }
+	@for key in APPLE_DEVELOPER_ID_CERT APPLE_DEVELOPER_ID_PASSWORD APPLE_NOTARY_ISSUER_ID APPLE_NOTARY_KEY_ID APPLE_NOTARY_KEY; do \
+		printenv "$$key" | grep -q . || { echo "Missing signing credential: $$key" >&2; exit 1; }; \
+	done
 	go run $(GORELEASER_MODULE) release --clean --skip=publish
-	cd cli && go run ./internal/tools/rendercask ../dist/homebrew/Casks/agent-outbox.rb "$(RELEASE_TAG)" ../dist/checksums.txt
+	cd cli && go run ./internal/tools/renderformula ../dist/homebrew/Formula/agent-outbox.rb "$(RELEASE_TAG)" ../dist/checksums.txt
 
 check:
 	corepack pnpm run check

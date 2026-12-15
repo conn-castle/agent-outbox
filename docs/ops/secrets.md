@@ -56,6 +56,16 @@ The CLI publication job does not use the protected production environment. Store
 `HOMEBREW_TAP_APP_ID` and `HOMEBREW_TAP_PRIVATE_KEY` as repository-level GitHub
 Actions secrets, mirrored from their canonical shared SSM parameters.
 
+The CLI build job also requires repository Actions secrets mirrored from the
+shared Apple Developer ID and notarization credentials in SSM. Provide the
+base64-encoded `.p12` certificate file and its password as
+`APPLE_DEVELOPER_ID_CERT` and `APPLE_DEVELOPER_ID_PASSWORD`, and the notary
+credentials as `APPLE_NOTARY_ISSUER_ID`, `APPLE_NOTARY_KEY_ID` and
+`APPLE_NOTARY_KEY` (the base64-encoded `.p8` key file). GoReleaser reads each of
+the two encoded values as a file path or as base64 contents; these secrets hold
+the contents. Keep the signing team stable across updates. Only the numbered
+build step consumes these credentials.
+
 ## Environment Variables
 
 [../../.env.example](../../.env.example) is the tracked template and canonical

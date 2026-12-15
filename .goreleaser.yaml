@@ -34,5 +34,20 @@ archives:
 checksum:
   name_template: checksums.txt
 
+notarize:
+  macos:
+    - enabled: "{{ not .IsSnapshot }}"
+      ids:
+        - agent-outbox
+      sign:
+        certificate: "{{ .Env.APPLE_DEVELOPER_ID_CERT }}"
+        password: "{{ .Env.APPLE_DEVELOPER_ID_PASSWORD }}"
+      notarize:
+        issuer_id: "{{ .Env.APPLE_NOTARY_ISSUER_ID }}"
+        key_id: "{{ .Env.APPLE_NOTARY_KEY_ID }}"
+        key: "{{ .Env.APPLE_NOTARY_KEY }}"
+        wait: true
+        timeout: 10m
+
 release:
   disable: true

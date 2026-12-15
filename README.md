@@ -39,7 +39,7 @@ The current repository implements:
   output, diagnostics, terminal docs, upgrade URL opening, and version metadata
 - GoReleaser package verification plus post-deploy automation that attaches
   tagged CLI archives to the numbered GitHub release and opens a guarded
-  Homebrew tap cask PR
+  Homebrew tap formula PR
 - Free-tier queue caps, caller limits, retention primitives, cleanup primitives,
   and runtime canaries
 - Account-scoped Stripe checkout, billing portal, webhook idempotency, billing
@@ -83,8 +83,12 @@ item.
 Install the public CLI:
 
 ```bash
-brew install --cask conn-castle/tap/agent-outbox
+brew install conn-castle/tap/agent-outbox
 ```
+
+To move an existing Cask install, run `brew update`, then
+`brew uninstall --cask agent-outbox`, then the install command above. Keep your
+configuration and credentials by omitting `--zap`.
 
 Or install the latest macOS or Linux release directly without Homebrew or
 `sudo`:

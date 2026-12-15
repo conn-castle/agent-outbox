@@ -263,8 +263,8 @@ export function validateGoReleaserTooling(
       "Makefile cli-release-dist must build a clean tagged release without publishing"
     ],
     [
-      'cd cli && go run ./internal/tools/rendercask ../dist/homebrew/Casks/agent-outbox.rb "$(RELEASE_TAG)" ../dist/checksums.txt',
-      "Makefile cli-release-dist must render the Homebrew cask from release checksums"
+      'cd cli && go run ./internal/tools/renderformula ../dist/homebrew/Formula/agent-outbox.rb "$(RELEASE_TAG)" ../dist/checksums.txt',
+      "Makefile cli-release-dist must render the Homebrew formula from release checksums"
     ],
     [
       "release-check: check go-check package-check",
@@ -280,9 +280,19 @@ export function validateGoReleaserTooling(
   ) {
     errors.push(".goreleaser.yaml must disable release publishing");
   }
-  if (/^homebrew_casks:\s*(?:#.*)?$/m.test(goreleaserContent)) {
+  if (
+    !goreleaserContent.includes(
+      'notarize:\n  macos:\n    - enabled: "{{ not .IsSnapshot }}"\n'
+    ) ||
+    !/^ {8}wait: true$/m.test(goreleaserContent)
+  ) {
     errors.push(
-      ".goreleaser.yaml must leave Homebrew cask rendering to the project-owned renderer"
+      ".goreleaser.yaml must sign every numbered macOS build and wait for notarization"
+    );
+  }
+  if (/^(?:homebrew_casks|brews):\s*(?:#.*)?$/m.test(goreleaserContent)) {
+    errors.push(
+      ".goreleaser.yaml must leave Homebrew formula rendering to the project-owned renderer"
     );
   }
   return errors;

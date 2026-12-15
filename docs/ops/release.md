@@ -55,13 +55,17 @@ preconditions:
   and `/conn-castle/homebrew-tap/github-app-private-key` into repository-level
   GitHub Actions secrets (the publication job has no production environment);
   never create an independent GitHub-only value;
-- add `agent-outbox` to the tap repository's guarded binary-cask auto-merge
-  allowlist.
+- confirm `conn-castle/homebrew-tap` already has both changes the first Formula
+  release depends on. Its guarded auto-merge must accept the one pull request
+  that adds `Formula/agent-outbox.rb` and removes `Casks/agent-outbox.rb`, then
+  only `Formula/agent-outbox.rb` changes for later bumps. Its
+  `tap_migrations.json` must map `agent-outbox` to
+  `conn-castle/tap/agent-outbox` so Homebrew can move existing Cask installs.
 
 The release workflow checks every uploaded asset without authentication before
 it requests a tap change. A private repository therefore fails explicitly after
 the verified app release is finalized and cannot publish an unusable Homebrew
-cask.
+formula.
 
 After the operator chooses the exact next stable version, validate it before
 capturing screenshots:
@@ -245,7 +249,7 @@ delete them.
    by database verification.
 3. Create or verify an ephemeral local `v<package.json version>` tag on the
    exact candidate, build the four macOS/Linux archives and `checksums.txt` with
-   pinned GoReleaser, render `Casks/agent-outbox.rb` from those checksums
+   pinned GoReleaser, render `Formula/agent-outbox.rb` from those checksums
    through the project-owned Go renderer, require Ruby syntax and Homebrew style
    checks, and retain those exact files as the certified workflow artifact.
 4. Reconcile every GitHub release sharing the proposed tag. Identify drafts by
@@ -299,16 +303,16 @@ delete them.
     identity with the certified workflow artifact.
 12. Use the Homebrew tap GitHub App to open or refresh
     `bump-agent-outbox-vX.Y.Z` with the certified project-rendered
-    `Casks/agent-outbox.rb`. The tap's own checks and guarded automation own the
-    merge; do not merge the tap pull request manually.
+    `Formula/agent-outbox.rb`. The tap's own checks and guarded automation own
+    the merge; do not merge the tap pull request manually.
 
 The pipeline deploys only when current production is a single Worker version at
 100% traffic that passes runtime smoke (step 5). During a broad production
 outage, or a split/gradual rollout, it refuses to deploy; recover with the
 manual rollback workflow below rather than this deploy workflow.
 
-CLI packaging, cask rendering, Ruby syntax, and Homebrew style failures stop the
-workflow before the protected production job begins. Draft creation, asset
+CLI packaging, formula rendering, Ruby syntax, and Homebrew style failures stop
+the workflow before the protected production job begins. Draft creation, asset
 upload/reconciliation, and repository-visibility failures also stop before any
 production mutation. An `if: always()` cleanup step runs the same reconciler as
 manual reconciliation. After restoring or verifying the previous Worker as a
@@ -455,16 +459,21 @@ AGENT_OUTBOX_HOSTED_HEALTH_ENV_FILE=<production-health-env> make hosted-health
 
 ## Homebrew CLI Publication
 
-GoReleaser owns only the release archives and checksums. The project-owned
-`cli/internal/tools/rendercask` tool is the single cask template and derives all
-four platform checksums from that exact release set. The production workflow
-requires Ruby syntax and Homebrew style checks before deployment, then copies
-the certified cask into `conn-castle/homebrew-tap` through a bot-authored pull
-request. After the tap workflow merges it, verify from an unauthenticated
-machine:
+GoReleaser signs both macOS binaries and waits for Apple notarization before
+archiving and checksumming. Configure the [signing secrets](secrets.md) before
+the first numbered build. Snapshot checks need no credentials. The project-owned
+`cli/internal/tools/renderformula` tool is the single formula template and
+derives all four platform checksums from that exact release set. The production
+workflow requires Ruby syntax, Homebrew style and audit checks before
+deployment, then copies the certified formula into `conn-castle/homebrew-tap`
+through a bot-authored pull request. The first Formula PR removes the old Cask
+in the same change. Homebrew then moves an existing Cask install on
+`brew update` only if that user already trusts the Formula or the tap; the
+[README](../../README.md) gives the manual steps. After the tap workflow merges
+the pull request, verify from an unauthenticated machine:
 
 ```bash
-brew install --cask conn-castle/tap/agent-outbox
+brew install conn-castle/tap/agent-outbox
 agent-outbox version
 ```
 

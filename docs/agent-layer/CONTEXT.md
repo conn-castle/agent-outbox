@@ -64,7 +64,7 @@ Only once #1 and all agents from #2 say that the version is ready for me to revi
   mirrors. The old `/personal-context/homebrew-tap-app-*` parameters are
   retained legacy mirrors because unknown consumers may still depend on them.
 - `v0.2.6` is the first public Homebrew CLI release. Exact release archives and
-  checksums come from GoReleaser; Agent Outbox owns deterministic cask rendering
+  checksums come from GoReleaser; Agent Outbox owns deterministic formula rendering
   and validates Ruby/Homebrew style before production deployment.
 - Tracked docs should keep provider ids, account ids, project refs, database
   hosts, individual parameter names, current environment posture, and secret

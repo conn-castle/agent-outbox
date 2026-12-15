@@ -151,9 +151,9 @@ export function validateProductionDeployWorkflow(
     buildCliJob,
     "Build tagged CLI release artifacts"
   );
-  const validateCaskStep = workflowNamedStepContent(
+  const validateFormulaStep = workflowNamedStepContent(
     buildCliJob,
-    "Validate generated Homebrew cask"
+    "Validate generated Homebrew formula"
   );
   const uploadCertifiedCliStep = workflowNamedStepContent(
     buildCliJob,
@@ -171,9 +171,9 @@ export function validateProductionDeployWorkflow(
     homebrewJob,
     "Create GitHub App token for tap repo"
   );
-  const updateCaskStep = workflowNamedStepContent(
+  const updateFormulaStep = workflowNamedStepContent(
     homebrewJob,
-    "Update Homebrew cask"
+    "Update Homebrew formula"
   );
   const tapPullRequestStep = workflowNamedStepContent(
     homebrewJob,
@@ -230,11 +230,21 @@ export function validateProductionDeployWorkflow(
           buildCliStep,
           'make cli-release-dist RELEASE_TAG="${RELEASE_TAG}"'
         ) &&
-        validateCaskStep.includes(
-          "ruby -c dist/homebrew/Casks/agent-outbox.rb"
+        [
+          "APPLE_DEVELOPER_ID_CERT",
+          "APPLE_DEVELOPER_ID_PASSWORD",
+          "APPLE_NOTARY_ISSUER_ID",
+          "APPLE_NOTARY_KEY_ID",
+          "APPLE_NOTARY_KEY"
+        ].every((name) =>
+          buildCliStep.includes("${{ secrets." + name + " }}")
         ) &&
-        validateCaskStep.includes(
-          "brew style dist/homebrew/Casks/agent-outbox.rb"
+        validateFormulaStep.includes(
+          "ruby -c dist/homebrew/Formula/agent-outbox.rb"
+        ) &&
+        validateFormulaStep.includes('brew style "$formula"') &&
+        validateFormulaStep.includes(
+          "brew audit --formula conn-castle/tap/agent-outbox"
         ) &&
         uploadCertifiedCliStep.includes("actions/upload-artifact@") &&
         uploadCertifiedCliStep.includes(
@@ -369,19 +379,19 @@ export function validateProductionDeployWorkflow(
     !publicAssetsStep.includes("curl -fsSL") ||
     !publicAssetsStep.includes("cmp -s") ||
     !publicAssetsStep.includes(
-      "Make conn-castle/agent-outbox public before publishing its Homebrew cask."
+      "Make conn-castle/agent-outbox public before publishing its Homebrew formula."
     ) ||
     !tapTokenStep.includes("secrets.HOMEBREW_TAP_APP_ID") ||
     !tapTokenStep.includes("secrets.HOMEBREW_TAP_PRIVATE_KEY") ||
     !tapTokenStep.includes("repositories: homebrew-tap") ||
-    !updateCaskStep.includes("dist/homebrew/Casks/agent-outbox.rb") ||
-    !updateCaskStep.includes("homebrew-tap/Casks/agent-outbox.rb") ||
+    !updateFormulaStep.includes("dist/homebrew/Formula/agent-outbox.rb") ||
+    !updateFormulaStep.includes("homebrew-tap/Formula/agent-outbox.rb") ||
     !tapPullRequestStep.includes(
       "branch: bump-agent-outbox-${{ env.RELEASE_TAG }}"
     )
   ) {
     failures.push(
-      ".github/workflows/deploy-production.yml must verify the public CLI release and open the guarded Homebrew cask PR after publication"
+      ".github/workflows/deploy-production.yml must verify the public CLI release and open the guarded Homebrew formula PR after publication"
     );
   }
   const releasePreparedBeforeDeploy =
