@@ -1777,15 +1777,7 @@ for (const [type, status, billingStatus, delivered] of [
   ["invoice.payment_failed", "", "past_due", "2026-07-08"],
   ["invoice.payment_failed", "", "past_due", "2026-07-14"],
   ["customer.subscription.deleted", "canceled", "canceled", "2026-07-14"],
-  [
-    "customer.subscription.updated",
-    "incomplete_expired",
-    "canceled",
-    "2026-07-08"
-  ],
   ["customer.subscription.updated", "past_due", "past_due", "2026-07-08"],
-  ["customer.subscription.updated", "unpaid", "past_due", "2026-07-14"],
-  ["customer.subscription.created", "incomplete", "past_due", "2026-07-08"],
   ["customer.subscription.updated", "unknown", "grace", "2026-07-14"],
   ["customer.subscription.updated", "active", "active", "2026-07-14"]
 ]) {

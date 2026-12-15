@@ -1455,16 +1455,10 @@ function billingTransitionForSubscription(
 
   const deadline = graceEndsAt(eventCreatedAt);
   if (status === "canceled" || status === "incomplete_expired") {
-    return {
-      billingStatus: "canceled",
-      graceEndsAt: deadline
-    };
+    return { billingStatus: "canceled", graceEndsAt: deadline };
   }
   if (status === "past_due" || status === "unpaid" || status === "incomplete") {
-    return {
-      billingStatus: "past_due",
-      graceEndsAt: deadline
-    };
+    return { billingStatus: "past_due", graceEndsAt: deadline };
   }
 
   return { billingStatus: "grace", graceEndsAt: deadline };
