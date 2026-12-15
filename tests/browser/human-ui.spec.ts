@@ -1064,8 +1064,45 @@ test("authenticated review workspace renders content actions and preserves contr
   ).toHaveCount(0);
 });
 
+test("wide touch dismissal restores review popover focus after release", async ({
+  page,
+  hasTouch
+}) => {
+  test.skip(!hasTouch, "Requires a touch screen");
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto("/human");
+  await expect(page.getByTestId("workspace-hydrated")).toHaveText("hydrated");
+  const touch = await page.context().newCDPSession(page);
+  for (const label of ["Filter", "Sort: Priority"]) {
+    const trigger = page.getByLabel(label, { exact: true });
+    await trigger.tap();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const heading = page.getByRole("heading", { name: "Needs review" });
+    const box = await heading.boundingBox();
+    if (!box) throw new Error("Missing queue heading");
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + 5, y: box.y + 5 }]
+    });
+    // A quick tap can finish before the first frame after pointerdown.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    );
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: []
+    });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+  }
+});
+
 test("primary navigation and queue disclosures behave consistently", async ({
-  page
+  page,
+  isMobile
 }) => {
   await page.goto("/human");
 
@@ -1118,7 +1155,8 @@ test("primary navigation and queue disclosures behave consistently", async ({
 
     await trigger.click();
     const scrim = page.getByLabel(`Dismiss ${name.toLowerCase()} panel`);
-    if (await scrim.isVisible()) {
+    if (isMobile) {
+      await expect(scrim).toBeVisible();
       await scrim.tap({ position: { x: 10, y: 10 } });
     } else {
       const search = page.getByRole("textbox", { name: "Search" });
@@ -1131,6 +1169,8 @@ test("primary navigation and queue disclosures behave consistently", async ({
     }
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
     await expect(trigger).toBeFocused();
+    await page.keyboard.press(name === "Filter" ? "j" : "ArrowDown");
+    await expect(page.locator(".review-list .row-link").first()).toBeFocused();
   }
 
   const rowDisclosure = page.locator("details.row-overflow").first();

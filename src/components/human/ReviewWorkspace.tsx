@@ -867,7 +867,9 @@ export function ReviewWorkspace({
       const target = event.target;
       if (
         !(target instanceof HTMLElement) ||
-        target.closest("input, select, textarea, button, summary, dialog")
+        target.closest(
+          'input, select, textarea, button:not([data-view-popover-trigger][aria-expanded="false"]), summary, dialog'
+        )
       ) {
         return;
       }

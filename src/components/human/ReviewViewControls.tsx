@@ -97,7 +97,8 @@ export function ReviewViewControls({
       setOpenViewControl(null);
       return trigger;
     };
-    const handlePointerDown = (event: PointerEvent) => {
+    // Touch generates mousedown on release, when the browser moves focus.
+    const handleMouseDown = (event: MouseEvent) => {
       const target = event.target;
       // Keep the scrim mounted until its click consumes the tap.
       if (
@@ -109,21 +110,33 @@ export function ReviewViewControls({
         return;
       }
       const trigger = closeViewControl();
-      // Let the browser focus the pointer target before restoring lost focus.
+      // Some browsers leave focus on the body even when clicking a control.
+      if (
+        target instanceof Element &&
+        target.closest(
+          "a[href], button, input, select, textarea, label, summary, [tabindex], [contenteditable=true]"
+        )
+      ) {
+        return;
+      }
       requestAnimationFrame(() => {
-        if (document.activeElement === document.body) {
-          trigger?.focus({ preventScroll: true });
+        if (
+          document.activeElement === document.body &&
+          trigger?.isConnected &&
+          trigger.getAttribute("aria-expanded") === "false"
+        ) {
+          trigger.focus({ preventScroll: true });
         }
       });
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      closeViewControl()?.focus();
+      closeViewControl()?.focus({ preventScroll: true });
     };
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("mousedown", handleMouseDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [openViewControl]);
