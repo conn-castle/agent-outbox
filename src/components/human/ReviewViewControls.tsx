@@ -242,7 +242,7 @@ function ReviewFilterControl({
         aria-controls="review-filter-popover"
         aria-haspopup="dialog"
         data-view-popover-trigger="filter"
-        onClick={() => onOpenChange(!open)}
+        onClick={open ? closeAndRestoreFocus : () => onOpenChange(true)}
       >
         <Filter aria-hidden="true" />
         <span>Filter</span>
@@ -443,7 +443,7 @@ function ReviewSortControl({
         aria-controls="review-sort-popover"
         aria-haspopup="dialog"
         data-view-popover-trigger="sort"
-        onClick={() => onOpenChange(!open)}
+        onClick={open ? closeAndRestoreFocus : () => onOpenChange(true)}
       >
         <span>Sort</span>
         <strong>{recipe}</strong>

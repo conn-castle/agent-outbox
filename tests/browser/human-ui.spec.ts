@@ -1130,17 +1130,26 @@ test("primary navigation and queue disclosures behave consistently", async ({
   await account.locator("summary").click();
   await expect(account).not.toHaveAttribute("open", "");
   await openReviewTools(page);
-  for (const [name, label] of [
-    ["Filter", "Filter"],
-    ["Sort", "Sort: Priority"]
+  for (const [name, label, otherLabel] of [
+    ["Filter", "Filter", "Sort: Priority"],
+    ["Sort", "Sort: Priority", "Filter"]
   ]) {
     const trigger = page.getByLabel(label, { exact: true });
     const dialog = page.getByRole("dialog", { name: `${name} reviews` });
     await trigger.press("Enter");
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
     await expect(dialog).toBeVisible();
+    const otherTrigger = page.getByLabel(otherLabel, { exact: true });
+    await otherTrigger.press("j");
+    await expect(otherTrigger).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    // Activate without native mouse focus, as in browsers that skip button focus.
+    await trigger.dispatchEvent("click");
     await expect(dialog).toHaveCount(0);
     await expect(trigger).toBeFocused();
 
