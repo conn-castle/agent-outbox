@@ -88,6 +88,13 @@ jobs:
           fi
 
       - name: Build tagged CLI release artifacts
+        env:
+          APPLE_DEVELOPER_ID_CERT: ${{ secrets.APPLE_DEVELOPER_ID_CERT }}
+          APPLE_DEVELOPER_ID_PASSWORD:
+            ${{ secrets.APPLE_DEVELOPER_ID_PASSWORD }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}
         run: make cli-release-dist RELEASE_TAG="${RELEASE_TAG}"
 
       - name: Set up Homebrew
@@ -95,10 +102,15 @@ jobs:
         with:
           token: ${{ github.token }}
 
-      - name: Validate generated Homebrew cask
+      - name: Validate generated Homebrew formula
         run: |
-          ruby -c dist/homebrew/Casks/agent-outbox.rb
-          brew style dist/homebrew/Casks/agent-outbox.rb
+          ruby -c dist/homebrew/Formula/agent-outbox.rb
+          # Load Homebrew's tap RuboCop configuration, not generic Ruby defaults.
+          formula="$(brew --repository conn-castle/tap)/Formula/agent-outbox.rb"
+          install -Dm644 dist/homebrew/Formula/agent-outbox.rb "$formula"
+          brew style "$formula"
+          brew trust --formula conn-castle/tap/agent-outbox
+          brew audit --formula conn-castle/tap/agent-outbox
 
       - name: Upload certified CLI artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -108,7 +120,7 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/checksums.txt
-            dist/homebrew/Casks/agent-outbox.rb
+            dist/homebrew/Formula/agent-outbox.rb
           if-no-files-found: error
           retention-days: 7
 
@@ -394,7 +406,7 @@ jobs:
             url="https://github.com/conn-castle/agent-outbox/releases/download/${RELEASE_TAG}/${asset}"
             if ! curl -fsSL "$url" --output "$download_dir/$asset" || ! cmp -s "$artifact" "$download_dir/$asset"; then
               echo "::error::CLI release asset is not publicly downloadable: $url"
-              echo "::error::Make conn-castle/agent-outbox public before publishing its Homebrew cask."
+              echo "::error::Make conn-castle/agent-outbox public before publishing its Homebrew formula."
               exit 1
             fi
           done
@@ -415,19 +427,20 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           path: homebrew-tap
 
-      - name: Update Homebrew cask
+      - name: Update Homebrew formula
         run: |
           set -euo pipefail
-          source_cask="dist/homebrew/Casks/agent-outbox.rb"
-          target_cask="homebrew-tap/Casks/agent-outbox.rb"
-          if [[ ! -f "$source_cask" ]]; then
-            echo "::error::Certified release artifacts did not include $source_cask"
+          source_formula="dist/homebrew/Formula/agent-outbox.rb"
+          target_formula="homebrew-tap/Formula/agent-outbox.rb"
+          if [[ ! -f "$source_formula" ]]; then
+            echo "::error::Certified release artifacts did not include $source_formula"
             exit 1
           fi
-          mkdir -p "$(dirname "$target_cask")"
-          cp "$source_cask" "$target_cask"
+          mkdir -p "$(dirname "$target_formula")"
+          cp "$source_formula" "$target_formula"
+          git -C homebrew-tap rm --ignore-unmatch Casks/agent-outbox.rb
           git -C homebrew-tap status --porcelain
-          git -C homebrew-tap diff -- Casks/agent-outbox.rb
+          git -C homebrew-tap diff -- Formula/agent-outbox.rb
 
       - name: Create PR in tap repo
         uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
@@ -437,5 +450,5 @@ jobs:
           branch: bump-agent-outbox-${{ env.RELEASE_TAG }}
           commit-message: "agent-outbox ${{ env.RELEASE_TAG }}"
           title: "agent-outbox ${{ env.RELEASE_TAG }}"
-          body: "Automated cask bump for ${{ env.RELEASE_TAG }}."
+          body: "Automated formula bump for ${{ env.RELEASE_TAG }}."
           base: main

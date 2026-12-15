@@ -184,7 +184,7 @@ export default function HomePage() {
                 <code>
                   <span className="landing-command-line">
                     <span className="landing-command-prompt">$</span> brew
-                    install --cask conn-castle/tap/agent-outbox
+                    install conn-castle/tap/agent-outbox
                   </span>
                   <span className="landing-command-comment">
                     # Connect your agent, then approve it in the browser:

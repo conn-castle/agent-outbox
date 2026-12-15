@@ -16,7 +16,7 @@ own display-once API credential.
 Install the public CLI with Homebrew:
 
 ```bash
-brew install --cask conn-castle/tap/agent-outbox
+brew install conn-castle/tap/agent-outbox
 ```
 
 Or install the latest macOS or Linux release directly without Homebrew or

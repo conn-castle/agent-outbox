@@ -304,7 +304,7 @@ package-check:
 
 cli-release-dist:
 \tgo run $(GORELEASER_MODULE) release --clean --skip=publish
-\tcd cli && go run ./internal/tools/rendercask ../dist/homebrew/Casks/agent-outbox.rb "$(RELEASE_TAG)" ../dist/checksums.txt
+\tcd cli && go run ./internal/tools/renderformula ../dist/homebrew/Formula/agent-outbox.rb "$(RELEASE_TAG)" ../dist/checksums.txt
 
 release-check: check go-check package-check
 `;
@@ -342,10 +342,10 @@ release-check: check go-check package-check
       "Makefile package-check must validate .goreleaser.yaml",
       "Makefile package-check must build a clean snapshot release",
       "Makefile cli-release-dist must build a clean tagged release without publishing",
-      "Makefile cli-release-dist must render the Homebrew cask from release checksums",
+      "Makefile cli-release-dist must render the Homebrew formula from release checksums",
       "Makefile release-check must run check, go-check, and package-check",
       ".goreleaser.yaml must disable release publishing",
-      ".goreleaser.yaml must leave Homebrew cask rendering to the project-owned renderer"
+      ".goreleaser.yaml must leave Homebrew formula rendering to the project-owned renderer"
     ]
   );
 
@@ -365,7 +365,7 @@ release:
 `
     ),
     [
-      ".goreleaser.yaml must leave Homebrew cask rendering to the project-owned renderer"
+      ".goreleaser.yaml must leave Homebrew formula rendering to the project-owned renderer"
     ]
   );
 });

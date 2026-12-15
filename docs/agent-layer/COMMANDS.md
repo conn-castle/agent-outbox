@@ -359,7 +359,7 @@ Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Runs
 pinned GoReleaser `github.com/goreleaser/goreleaser/v2@v2.16.0` through
 `go run`, validates `.goreleaser.yaml`, and builds a local
 `release --snapshot --clean` package set. Renderer unit tests are covered by
-`make go-check`; exact numbered-release cask rendering runs in
+`make go-check`; exact numbered-release formula rendering runs in
 `make cli-release-dist` against `checksums.txt`, not snapshot names. This command
 must not publish, tag, upload, deploy, or require private provider credentials.
 
@@ -373,11 +373,11 @@ Run from: repo root. Prerequisites: Go `1.26.4` must be available, the stable
 tag must exist locally, and it must point at `HEAD`. Notes: Runs pinned
 GoReleaser for the exact tag with publishing disabled, producing four platform
 archives and `checksums.txt`, then renders
-`dist/homebrew/Casks/agent-outbox.rb` through the project-owned Go renderer.
+`dist/homebrew/Formula/agent-outbox.rb` through the project-owned Go renderer.
 The production release workflow creates or verifies an ephemeral exact local
 tag, runs this command plus Ruby and Homebrew style checks before deployment,
 and passes the same certified files to post-deploy publication. This command
-itself performs no remote mutation.
+submits macOS binaries to Apple and requires the [signing credentials](../ops/secrets.md).
 
 - Release verification gate
 
