@@ -53,11 +53,6 @@ Deferred defects, maintainability refactors, technical debt, risks, and engineer
     Description: Observed in Chromium for `src/components/human/ReviewViewControls.tsx`. Focus lands on the page body after the Filter panel's Done and close buttons, and after a press on non-focusable content outside either desktop popover.
     Open question: Which of these dismissal paths should return focus to the trigger?
 
-- Issue 2026-11-16 billing-grace-from-webhook-arrival: Grace deadlines run from webhook arrival, not event creation
-    Priority: Low. Area: billing
-    Description: Every `graceEndsAt(now)` in `src/server/billing.ts` measures from the time a webhook is processed: the failed-invoice update and each `billingTransitionForSubscription` outcome other than active or scheduled to cancel at period end. Stripe retries deliveries for days, so a late failed invoice, or a late subscription event whose status is canceled, expired, past due, unpaid, incomplete or unrecognized, extends paid access past the configured downgrade grace period measured from the event. Raised in review of PR #297.
-    Open question: Should grace be measured from the Stripe event's creation time or from when Agent Outbox learns of it?
-
 - Issue 2026-10-20 supabase-api-role-grants: Named API-role grants exceed the direct-SQL application boundary
     Priority: Medium. Area: operations / database access
     Description: A read-only production catalog audit on 2026-11-15 found that `anon`, `authenticated` and `service_role` hold privileges on `agent_outbox_billing_checkout_attempts`, `agent_outbox_stripe_webhook_events`, `flyway_schema_history` and the sequence `agent_outbox_stripe_webhook_receipt_order_seq`, and EXECUTE on the trigger functions `agent_outbox_clear_stale_review_text` and `agent_outbox_clear_stripe_event_order_on_legacy_update`. `service_role` has BYPASSRLS, and default privileges for objects that `postgres` or `supabase_admin` create in `public` name the three roles. All 19 application tables have forced RLS; `flyway_schema_history` has RLS disabled. On 2026-11-19 the project owner read the production project's Data API settings in the Supabase dashboard: the Data API is not enabled.
