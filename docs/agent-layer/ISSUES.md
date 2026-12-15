@@ -48,11 +48,6 @@ Deferred defects, maintainability refactors, technical debt, risks, and engineer
     Description: `sortDirectionLabel` in `src/components/human/ReviewViewControls.tsx` returns "Newest first" or "Oldest first" for every `HumanReviewSort` key it does not name. Today those are `card_time`, `created_at` and `updated_at`, which are all times; a new key that is not a time would get those labels with no compile error.
     Open question: How a sort key that is not a time should get its direction labels.
 
-- Issue 2026-11-16 review-filter-focus-lost-on-close: Closing a review Filter or Sort panel does not always return focus to its trigger
-    Priority: Low. Area: Human review / Accessibility
-    Description: Observed in Chromium for `src/components/human/ReviewViewControls.tsx`. Focus lands on the page body after the Filter panel's Done and close buttons, and after a press on non-focusable content outside either desktop popover.
-    Open question: Which of these dismissal paths should return focus to the trigger?
-
 - Issue 2026-10-20 supabase-api-role-grants: Named API-role grants exceed the direct-SQL application boundary
     Priority: Medium. Area: operations / database access
     Description: A read-only production catalog audit on 2026-11-15 found that `anon`, `authenticated` and `service_role` hold privileges on `agent_outbox_billing_checkout_attempts`, `agent_outbox_stripe_webhook_events`, `flyway_schema_history` and the sequence `agent_outbox_stripe_webhook_receipt_order_seq`, and EXECUTE on the trigger functions `agent_outbox_clear_stale_review_text` and `agent_outbox_clear_stripe_event_order_on_legacy_update`. `service_role` has BYPASSRLS, and default privileges for objects that `postgres` or `supabase_admin` create in `public` name the three roles. All 19 application tables have forced RLS; `flyway_schema_history` has RLS disabled. On 2026-11-19 the project owner read the production project's Data API settings in the Supabase dashboard: the Data API is not enabled.
