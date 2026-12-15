@@ -1064,8 +1064,45 @@ test("authenticated review workspace renders content actions and preserves contr
   ).toHaveCount(0);
 });
 
+test("wide touch dismissal restores review popover focus after release", async ({
+  page,
+  hasTouch
+}) => {
+  test.skip(!hasTouch, "Requires a touch screen");
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto("/human");
+  await expect(page.getByTestId("workspace-hydrated")).toHaveText("hydrated");
+  const touch = await page.context().newCDPSession(page);
+  for (const label of ["Filter", "Sort: Priority"]) {
+    const trigger = page.getByLabel(label, { exact: true });
+    await trigger.tap();
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    const heading = page.getByRole("heading", { name: "Needs review" });
+    const box = await heading.boundingBox();
+    if (!box) throw new Error("Missing queue heading");
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x: box.x + 5, y: box.y + 5 }]
+    });
+    // A quick tap can finish before the first frame after pointerdown.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        )
+    );
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: []
+    });
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+  }
+});
+
 test("primary navigation and queue disclosures behave consistently", async ({
-  page
+  page,
+  isMobile
 }) => {
   await page.goto("/human");
 
@@ -1093,27 +1130,57 @@ test("primary navigation and queue disclosures behave consistently", async ({
   await account.locator("summary").click();
   await expect(account).not.toHaveAttribute("open", "");
   await openReviewTools(page);
-  const sortTrigger = page.getByLabel("Sort: Priority");
-  await sortTrigger.click();
-  await expect(sortTrigger).toHaveAttribute("aria-expanded", "true");
-  await expect(
-    page.getByRole("dialog", { name: "Sort reviews" })
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(sortTrigger).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("dialog", { name: "Sort reviews" })).toHaveCount(
-    0
-  );
-  await expect(sortTrigger).toBeFocused();
+  for (const [name, label, otherLabel] of [
+    ["Filter", "Filter", "Sort: Priority"],
+    ["Sort", "Sort: Priority", "Filter"]
+  ]) {
+    const trigger = page.getByLabel(label, { exact: true });
+    const dialog = page.getByRole("dialog", { name: `${name} reviews` });
+    await trigger.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(dialog).toBeVisible();
+    const otherTrigger = page.getByLabel(otherLabel, { exact: true });
+    await otherTrigger.press("j");
+    await expect(otherTrigger).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
 
-  await sortTrigger.click();
-  const sortScrim = page.getByRole("button", { name: "Dismiss sort panel" });
-  if (await sortScrim.isVisible()) {
-    await sortScrim.click();
-  } else {
-    await page.getByRole("heading", { name: "Needs review" }).click();
+    await trigger.click();
+    // Activate without native mouse focus, as in browsers that skip button focus.
+    await trigger.dispatchEvent("click");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(trigger).toBeFocused();
+    if (name === "Filter") {
+      await trigger.click();
+      await dialog.getByLabel("Close filter menu").press("Enter");
+      await expect(trigger).toBeFocused();
+    }
+
+    await trigger.click();
+    const scrim = page.getByLabel(`Dismiss ${name.toLowerCase()} panel`);
+    if (isMobile) {
+      await expect(scrim).toBeVisible();
+      await scrim.tap({ position: { x: 10, y: 10 } });
+    } else {
+      const search = page.getByRole("textbox", { name: "Search" });
+      await search.click();
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      await expect(search).toBeFocused();
+
+      await trigger.click();
+      await page.getByRole("heading", { name: "Needs review" }).click();
+    }
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
+    await page.keyboard.press(name === "Filter" ? "j" : "ArrowDown");
+    await expect(page.locator(".review-list .row-link").first()).toBeFocused();
   }
-  await expect(sortTrigger).toHaveAttribute("aria-expanded", "false");
 
   const rowDisclosure = page.locator("details.row-overflow").first();
   await rowDisclosure.locator("summary").click();

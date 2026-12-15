@@ -864,17 +864,7 @@ export function ReviewWorkspace({
       ) {
         return;
       }
-      const target = event.target;
-      if (
-        !(target instanceof HTMLElement) ||
-        target.closest("input, select, textarea, button, summary, dialog")
-      ) {
-        return;
-      }
       const key = event.key.toLowerCase();
-      const rows = [
-        ...document.querySelectorAll<HTMLElement>(".review-list .row-link")
-      ];
       if (
         key !== "j" &&
         key !== "k" &&
@@ -883,6 +873,19 @@ export function ReviewWorkspace({
       ) {
         return;
       }
+      const target = event.target;
+      if (
+        !(target instanceof HTMLElement) ||
+        workspaceRef.current?.querySelector("[data-view-popover-surface]") ||
+        target.closest(
+          "input, select, textarea, button:not([data-view-popover-trigger]), summary, dialog"
+        )
+      ) {
+        return;
+      }
+      const rows = [
+        ...document.querySelectorAll<HTMLElement>(".review-list .row-link")
+      ];
       if (rows.length === 0) return;
       const activeIndex = rows.findIndex(
         (row) => row === document.activeElement
