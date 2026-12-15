@@ -101,8 +101,6 @@ export async function answerFixtureItem(item: {
       "Input item revision changed before the answer was submitted."
     );
   }
-  // Re-insert so the newest answer is the last one trimmed from the cookie.
-  delete current[item.inputItemId];
   current[item.inputItemId] = {
     actionDisplay: item.actionDisplay.slice(0, 160) || "Answered",
     callerId: item.callerId,
@@ -110,7 +108,8 @@ export async function answerFixtureItem(item: {
     currentRevision: item.expectedRevision,
     mutationId: item.mutationId
   };
-  writeFixtureState(store, current);
+  const result = writeFixtureState(store, current);
+  if (!result.ok) return result;
   return {
     ok: true,
     outputResultId: fixtureResolvedOutputResultId(
@@ -155,9 +154,6 @@ export async function undoFixtureAnswer(target: {
       "Output result has already been read by the caller."
     );
   }
-  // Keep the production undo revision across subsequent server renders, and
-  // re-insert so the newest undo is the last one trimmed from the cookie.
-  delete current[inputItemId];
   current[inputItemId] = {
     actionDisplay: canonical.output.actionDisplay,
     callerId: canonical.caller.callerId,
@@ -166,8 +162,7 @@ export async function undoFixtureAnswer(target: {
     undone: true,
     undoneOutputResultId: target.outputResultId
   };
-  writeFixtureState(store, current);
-  return { ok: true };
+  return writeFixtureState(store, current);
 }
 
 /**
@@ -217,9 +212,6 @@ function parseResolvedItems(
         continue;
       }
       items[inputItemId] = value;
-      if (Object.keys(items).length >= MAX_RESOLVED_ITEMS) {
-        break;
-      }
     }
     return items;
   } catch {
@@ -251,29 +243,6 @@ function isResolvedItem(value: unknown): value is FixtureResolvedItem {
   );
 }
 
-export function fixtureResolvedItemsCookieValue(
-  items: Record<string, FixtureResolvedItem>
-): string | null {
-  const ids = Object.keys(items);
-  if (ids.length === 0) {
-    return null;
-  }
-  let retained = ids.slice(-MAX_RESOLVED_ITEMS);
-  let serialized = JSON.stringify(
-    Object.fromEntries(retained.map((id) => [id, items[id]]))
-  );
-  while (
-    retained.length > 1 &&
-    Buffer.byteLength(serialized, "utf8") > MAX_COOKIE_BYTES
-  ) {
-    retained = retained.slice(1);
-    serialized = JSON.stringify(
-      Object.fromEntries(retained.map((id) => [id, items[id]]))
-    );
-  }
-  return serialized;
-}
-
 async function cookieStore() {
   const { cookies } = await import("next/headers");
   return cookies();
@@ -282,16 +251,23 @@ async function cookieStore() {
 function writeFixtureState(
   store: Awaited<ReturnType<typeof cookieStore>>,
   items: Record<string, FixtureResolvedItem>
-) {
+): FixtureMutationResult {
+  const serialized = JSON.stringify(items);
+  // Next.js percent-encodes the value in Set-Cookie.
+  if (
+    Object.keys(items).length > MAX_RESOLVED_ITEMS ||
+    encodeURIComponent(serialized).length > MAX_COOKIE_BYTES
+  ) {
+    return fixtureFailure(
+      "fixture_cookie_full",
+      "The browser fixture cookie is full. The change was not saved."
+    );
+  }
   store.set(
     VERSION_COOKIE_NAME,
     String(parseVersion(store.get(VERSION_COOKIE_NAME)) + 1),
     FIXTURE_COOKIE_OPTIONS
   );
-  const serialized = fixtureResolvedItemsCookieValue(items);
-  if (serialized == null) {
-    store.delete(COOKIE_NAME);
-    return;
-  }
   store.set(COOKIE_NAME, serialized, FIXTURE_COOKIE_OPTIONS);
+  return { ok: true };
 }
