@@ -870,7 +870,6 @@ test("webhook verifies the raw Stripe signature and records idempotent processin
       connectionString: "postgresql://billing-test",
       config,
       stripe,
-      now: new Date("2026-07-05T00:00:00.000Z"),
       async runTransaction(connectionString, context, callback) {
         assert.equal(connectionString, "postgresql://billing-test");
         calls.contexts.push(context);
@@ -1130,8 +1129,7 @@ test("subscription webhooks can update an account from Stripe metadata before ch
         return queryResult([]);
       }
     ),
-    /** @type {any} */ (event),
-    new Date("2026-07-05T00:00:00.000Z")
+    /** @type {any} */ (event)
   );
 
   const update = statements.find((statement) =>
@@ -1157,7 +1155,6 @@ test("subscription webhooks can update an account from Stripe metadata before ch
 
 test("subscription and failed-payment events update grace state without raw payload storage", async () => {
   const statements = /** @type {any[]} */ ([]);
-  const now = new Date("2026-07-05T00:00:00.000Z");
   const subscriptionEvent = {
     id: "evt_subscription_updated",
     created: 1783209600,
@@ -1200,13 +1197,11 @@ test("subscription and failed-payment events update grace state without raw payl
 
   await processStripeEventInTransaction(
     fakeTransitionQuery(statements),
-    /** @type {any} */ (subscriptionEvent),
-    now
+    /** @type {any} */ (subscriptionEvent)
   );
   await processStripeEventInTransaction(
     fakeTransitionQuery(statements),
-    /** @type {any} */ (failedPaymentEvent),
-    now
+    /** @type {any} */ (failedPaymentEvent)
   );
 
   const updateStatements = statements.filter((statement) =>
@@ -1230,7 +1225,7 @@ test("subscription and failed-payment events update grace state without raw payl
     null,
     "payment_failed",
     "past_due",
-    "2026-07-12T00:00:00.000Z",
+    "2026-07-13T00:00:00.000Z",
     null,
     accountId,
     "2026-07-06T00:00:00.000Z",
@@ -1244,7 +1239,6 @@ test("subscription and failed-payment events update grace state without raw payl
 
 test("pre-basil subscription and invoice payloads still update grace state", async () => {
   const statements = /** @type {any[]} */ ([]);
-  const now = new Date("2026-07-05T00:00:00.000Z");
 
   await processStripeEventInTransaction(
     fakeTransitionQuery(statements),
@@ -1264,8 +1258,7 @@ test("pre-basil subscription and invoice payloads still update grace state", asy
           }
         }
       }
-    }),
-    now
+    })
   );
   await processStripeEventInTransaction(
     fakeTransitionQuery(statements),
@@ -1274,8 +1267,7 @@ test("pre-basil subscription and invoice payloads still update grace state", asy
       created: 1783296000,
       type: "invoice.payment_failed",
       data: { object: { subscription: "sub_test", customer: "cus_test" } }
-    }),
-    now
+    })
   );
 
   const updateStatements = statements.filter((statement) =>
@@ -1293,7 +1285,7 @@ test("pre-basil subscription and invoice payloads still update grace state", asy
     null,
     "payment_failed",
     "past_due",
-    "2026-07-12T00:00:00.000Z"
+    "2026-07-13T00:00:00.000Z"
   ]);
 });
 
@@ -1319,8 +1311,7 @@ test("cancel-at-period-end subscriptions without a period end fail instead of gu
               }
             }
           }
-        }),
-        new Date("2026-07-05T00:00:00.000Z")
+        })
       ),
     /no current period end/
   );
@@ -1480,11 +1471,7 @@ test("account projection updates carry ordering timestamps and receipt-order tie
   });
 
   for (const event of [newer, older, equal]) {
-    await processStripeEventInTransaction(
-      /** @type {any} */ (query),
-      event,
-      new Date("2026-07-05T00:00:00.000Z")
-    );
+    await processStripeEventInTransaction(/** @type {any} */ (query), event);
   }
 
   const updates = statements.filter((statement) =>
@@ -1784,6 +1771,33 @@ function referencedWebhookObject(/** @type {string} */ type) {
           items: { data: [{ price: { id: "price_private_payload" } }] },
           description: "private_free_text"
         };
+}
+
+for (const [type, status, billingStatus, delivered] of [
+  ["invoice.payment_failed", "", "past_due", "2026-07-08"],
+  ["invoice.payment_failed", "", "past_due", "2026-07-14"],
+  ["customer.subscription.deleted", "canceled", "canceled", "2026-07-14"],
+  ["customer.subscription.updated", "past_due", "past_due", "2026-07-08"],
+  ["customer.subscription.updated", "unknown", "grace", "2026-07-14"],
+  ["customer.subscription.updated", "active", "active", "2026-07-14"]
+]) {
+  test(`July 5 webhook keeps its original deadline for ${status || type} delivered ${delivered}`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.parse(delivered) });
+    const object = referencedWebhookObject(type);
+    const { result, statements } = await webhookOutcome({
+      type,
+      object: status ? { ...object, status } : object,
+      updated: true
+    });
+    assert.deepEqual(result, { ok: true, data: { processed: true } });
+    const update = statements.find((statement) =>
+      /update public\.agent_outbox_accounts/.test(statement.sql)
+    );
+    assert.deepEqual(update.values.slice(4, 6), [
+      billingStatus,
+      billingStatus === "active" ? null : "2026-07-12T00:00:00.000Z"
+    ]);
+  });
 }
 
 for (const type of handledWebhookTypes) {

@@ -191,13 +191,8 @@ async function fixture(body) {
       id = `evt_fake_${crypto.randomUUID()}`
     ) => {
       eventIds.push(id);
-      // Production measures grace from when a webhook arrives. This fixture
-      // delivers each event at its creation time, so deadlines stay on the
-      // fixed timeline that ends at CLEANUP_TIME instead of moving with the
-      // calendar.
-      const deliveredAt = new Date(created * 1000);
       assert.ok(
-        deliveredAt.getTime() + GRACE_MS < CLEANUP_TIME.getTime(),
+        created * 1000 + GRACE_MS < CLEANUP_TIME.getTime(),
         "Test events must be created more than the grace period before CLEANUP_TIME."
       );
       return handleStripeWebhookRequest(
@@ -211,7 +206,6 @@ async function fixture(body) {
           connectionString: databaseUrl,
           config,
           stripe: /** @type {any} */ (stripe),
-          now: deliveredAt,
           runTransaction: /** @type {any} */ (
             (
               /** @type {any} */ _url,
