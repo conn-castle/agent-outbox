@@ -1093,27 +1093,45 @@ test("primary navigation and queue disclosures behave consistently", async ({
   await account.locator("summary").click();
   await expect(account).not.toHaveAttribute("open", "");
   await openReviewTools(page);
-  const sortTrigger = page.getByLabel("Sort: Priority");
-  await sortTrigger.click();
-  await expect(sortTrigger).toHaveAttribute("aria-expanded", "true");
-  await expect(
-    page.getByRole("dialog", { name: "Sort reviews" })
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(sortTrigger).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("dialog", { name: "Sort reviews" })).toHaveCount(
-    0
-  );
-  await expect(sortTrigger).toBeFocused();
+  for (const [name, label] of [
+    ["Filter", "Filter"],
+    ["Sort", "Sort: Priority"]
+  ]) {
+    const trigger = page.getByLabel(label, { exact: true });
+    const dialog = page.getByRole("dialog", { name: `${name} reviews` });
+    await trigger.press("Enter");
+    await expect(trigger).toHaveAttribute("aria-expanded", "true");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
 
-  await sortTrigger.click();
-  const sortScrim = page.getByRole("button", { name: "Dismiss sort panel" });
-  if (await sortScrim.isVisible()) {
-    await sortScrim.click();
-  } else {
-    await page.getByRole("heading", { name: "Needs review" }).click();
+    await trigger.click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(trigger).toBeFocused();
+    if (name === "Filter") {
+      await trigger.click();
+      await dialog.getByLabel("Close filter menu").press("Enter");
+      await expect(trigger).toBeFocused();
+    }
+
+    await trigger.click();
+    const scrim = page.getByLabel(`Dismiss ${name.toLowerCase()} panel`);
+    if (await scrim.isVisible()) {
+      await scrim.tap({ position: { x: 10, y: 10 } });
+    } else {
+      const search = page.getByRole("textbox", { name: "Search" });
+      await search.click();
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      await expect(search).toBeFocused();
+
+      await trigger.click();
+      await page.getByRole("heading", { name: "Needs review" }).click();
+    }
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(trigger).toBeFocused();
   }
-  await expect(sortTrigger).toHaveAttribute("aria-expanded", "false");
 
   const rowDisclosure = page.locator("details.row-overflow").first();
   await rowDisclosure.locator("summary").click();

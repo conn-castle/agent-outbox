@@ -108,7 +108,13 @@ export function ReviewViewControls({
       ) {
         return;
       }
-      closeViewControl();
+      const trigger = closeViewControl();
+      // Let the browser focus the pointer target before restoring lost focus.
+      requestAnimationFrame(() => {
+        if (document.activeElement === document.body) {
+          trigger?.focus({ preventScroll: true });
+        }
+      });
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -200,6 +206,12 @@ function ReviewFilterControl({
   const availableTypes = [...new Set([...typeOptions, ...view.types])].sort(
     compareHumanReviewTypeNames
   );
+
+  function closeAndRestoreFocus() {
+    onOpenChange(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
+
   useEffect(() => {
     if (open) popoverRef.current?.querySelector<HTMLElement>("input")?.focus();
   }, [open]);
@@ -229,10 +241,7 @@ function ReviewFilterControl({
         sheet={sheet}
         portalTarget={portalTarget}
         closeLabel="Dismiss filter panel"
-        onClose={() => {
-          onOpenChange(false);
-          triggerRef.current?.focus({ preventScroll: true });
-        }}
+        onClose={closeAndRestoreFocus}
       >
         <div
           ref={popoverRef}
@@ -261,7 +270,7 @@ function ReviewFilterControl({
                 type="button"
                 className="sort-icon-button view-close-button"
                 aria-label="Close filter menu"
-                onClick={() => onOpenChange(false)}
+                onClick={closeAndRestoreFocus}
               >
                 <X aria-hidden="true" />
               </button>
@@ -285,7 +294,7 @@ function ReviewFilterControl({
             onChange={(types) => onChange({ types })}
           />
           <div className="view-popover-footer">
-            <button type="button" onClick={() => onOpenChange(false)}>
+            <button type="button" onClick={closeAndRestoreFocus}>
               Done
             </button>
           </div>

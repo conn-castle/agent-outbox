@@ -53,11 +53,6 @@ Deferred defects, maintainability refactors, technical debt, risks, and engineer
     Description: `sortDirectionLabel` in `src/components/human/ReviewViewControls.tsx` returns "Newest first" or "Oldest first" for every `HumanReviewSort` key it does not name. Today those are `card_time`, `created_at` and `updated_at`, which are all times; a new key that is not a time would get those labels with no compile error.
     Open question: How a sort key that is not a time should get its direction labels.
 
-- Issue 2026-11-16 review-filter-focus-lost-on-close: Closing a review Filter or Sort panel does not always return focus to its trigger
-    Priority: Low. Area: Human review / Accessibility
-    Description: Observed in Chromium for `src/components/human/ReviewViewControls.tsx`. Focus lands on the page body after the Filter panel's Done and close buttons, and after a press on non-focusable content outside either desktop popover.
-    Open question: Which of these dismissal paths should return focus to the trigger?
-
 - Issue 2026-11-16 billing-grace-from-webhook-arrival: Grace deadlines run from webhook arrival, not event creation
     Priority: Low. Area: billing
     Description: Every `graceEndsAt(now)` in `src/server/billing.ts` measures from the time a webhook is processed: the failed-invoice update and each `billingTransitionForSubscription` outcome other than active or scheduled to cancel at period end. Stripe retries deliveries for days, so a late failed invoice, or a late subscription event whose status is canceled, expired, past due, unpaid, incomplete or unrecognized, extends paid access past the configured downgrade grace period measured from the event. Raised in review of PR #297.
