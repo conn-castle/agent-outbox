@@ -47,6 +47,7 @@ notarize:
         key_id: "{{ .Env.APPLE_NOTARY_KEY_ID }}"
         key: "{{ .Env.APPLE_NOTARY_KEY }}"
         wait: true
+        timeout: 10m
 
 release:
   disable: true

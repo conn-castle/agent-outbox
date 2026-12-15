@@ -280,6 +280,16 @@ export function validateGoReleaserTooling(
   ) {
     errors.push(".goreleaser.yaml must disable release publishing");
   }
+  if (
+    !goreleaserContent.includes(
+      'notarize:\n  macos:\n    - enabled: "{{ not .IsSnapshot }}"\n'
+    ) ||
+    !/^ {8}wait: true$/m.test(goreleaserContent)
+  ) {
+    errors.push(
+      ".goreleaser.yaml must sign every numbered macOS build and wait for notarization"
+    );
+  }
   if (/^(?:homebrew_casks|brews):\s*(?:#.*)?$/m.test(goreleaserContent)) {
     errors.push(
       ".goreleaser.yaml must leave Homebrew formula rendering to the project-owned renderer"

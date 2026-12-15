@@ -1,6 +1,6 @@
 .PHONY: help bootstrap setup doctor dev fix format lint typecheck test test-database browser release-preflight marketing marketing-approve marketing-check marketing-verify build smoke smoke-runtime hosted-health billing-smoke migration-validate migration-migrate migration-replay contract-generate contract-check go-build go-test go-lint go-fmt go-fmt-check go-check package-check cli-release-dist check release-check clean
 
-GORELEASER_MODULE := github.com/goreleaser/goreleaser/v2@v2.16.0
+GORELEASER_MODULE := github.com/goreleaser/goreleaser/v2@v2.20.6
 CLI_VERSION ?= 0.0.0-dev
 CLI_COMMIT ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || printf unknown)
 CLI_DATE ?= $(shell date -u +%Y-%m-%dT%H:%M:%SZ)

@@ -7,7 +7,7 @@
     "source": "https://nodejs.org/dist/index.json"
   },
   "go": {
-    "version": "1.26.4",
+    "version": "1.27.5",
     "source": "https://go.dev/dl/?mode=json"
   },
   "goTooling": {
@@ -18,8 +18,8 @@
     },
     "goreleaser": {
       "module": "github.com/goreleaser/goreleaser/v2",
-      "version": "2.16.0",
-      "source": "go list -m -json github.com/goreleaser/goreleaser/v2@latest (verified 2026-07-03)"
+      "version": "2.20.6",
+      "source": "go list -m -json github.com/goreleaser/goreleaser/v2@latest (verified 2026-12-14)"
     },
     "githubActionsSetupGo": {
       "version": "v7",

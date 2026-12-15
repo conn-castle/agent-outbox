@@ -499,6 +499,19 @@ test("production deploy workflow guard accepts only the manual deploy contract",
     "CLI packaging and Homebrew validation must complete before production deploy"
   );
 
+  const withoutNotaryKey = deployWorkflow.replace(
+    "APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}",
+    ""
+  );
+  assert.notEqual(withoutNotaryKey, deployWorkflow);
+  assert.equal(
+    validateProductionDeployWorkflow(withoutNotaryKey, "24.18.0").includes(
+      ".github/workflows/deploy-production.yml must include pre-deploy CLI artifact certification"
+    ),
+    true,
+    "the numbered CLI build must receive every Apple signing credential"
+  );
+
   const withoutAssetUpload = deployWorkflow.replace(
     "node scripts/production-release.mjs upload-assets",
     "node scripts/production-release.mjs prepare-draft"

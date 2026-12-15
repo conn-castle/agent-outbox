@@ -230,6 +230,15 @@ export function validateProductionDeployWorkflow(
           buildCliStep,
           'make cli-release-dist RELEASE_TAG="${RELEASE_TAG}"'
         ) &&
+        [
+          "APPLE_DEVELOPER_ID_CERT",
+          "APPLE_DEVELOPER_ID_PASSWORD",
+          "APPLE_NOTARY_ISSUER_ID",
+          "APPLE_NOTARY_KEY_ID",
+          "APPLE_NOTARY_KEY"
+        ].every((name) =>
+          buildCliStep.includes("${{ secrets." + name + " }}")
+        ) &&
         validateFormulaStep.includes(
           "ruby -c dist/homebrew/Formula/agent-outbox.rb"
         ) &&

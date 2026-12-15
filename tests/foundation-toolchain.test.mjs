@@ -308,7 +308,13 @@ cli-release-dist:
 
 release-check: check go-check package-check
 `;
-  const goreleaser = `release:
+  const notarize = `notarize:
+  macos:
+    - enabled: "{{ not .IsSnapshot }}"
+      notarize:
+        wait: true
+`;
+  const goreleaser = `${notarize}release:
   disable: true
 `;
 
@@ -317,7 +323,7 @@ release-check: check go-check package-check
     []
   );
 
-  const reorderedRelease = `release:
+  const reorderedRelease = `${notarize}release:
   prerelease: auto
   disable: true
 `;
@@ -345,6 +351,28 @@ release-check: check go-check package-check
       "Makefile cli-release-dist must render the Homebrew formula from release checksums",
       "Makefile release-check must run check, go-check, and package-check",
       ".goreleaser.yaml must disable release publishing",
+      ".goreleaser.yaml must sign every numbered macOS build and wait for notarization",
+      ".goreleaser.yaml must leave Homebrew formula rendering to the project-owned renderer"
+    ]
+  );
+
+  for (const unsigned of [
+    goreleaser.replace(notarize, ""),
+    goreleaser.replace("{{ not .IsSnapshot }}", "false"),
+    goreleaser.replace("wait: true", "wait: false")
+  ]) {
+    assert.deepEqual(validateGoReleaserTooling(toolchain, makefile, unsigned), [
+      ".goreleaser.yaml must sign every numbered macOS build and wait for notarization"
+    ]);
+  }
+
+  assert.deepEqual(
+    validateGoReleaserTooling(
+      toolchain,
+      makefile,
+      `brews:\n  - name: agent-outbox\n${goreleaser}`
+    ),
+    [
       ".goreleaser.yaml must leave Homebrew formula rendering to the project-owned renderer"
     ]
   );
@@ -360,9 +388,7 @@ archives:
   - id: agent-outbox
     skip_upload: true
 
-release:
-  disable: true
-`
+${goreleaser}`
     ),
     [
       ".goreleaser.yaml must leave Homebrew formula rendering to the project-owned renderer"

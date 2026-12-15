@@ -55,8 +55,12 @@ preconditions:
   and `/conn-castle/homebrew-tap/github-app-private-key` into repository-level
   GitHub Actions secrets (the publication job has no production environment);
   never create an independent GitHub-only value;
-- add `agent-outbox` to the tap repository's guarded binary-formula auto-merge
-  allowlist.
+- confirm `conn-castle/homebrew-tap` already has both changes the first Formula
+  release depends on. Its guarded auto-merge must accept the one pull request
+  that adds `Formula/agent-outbox.rb` and removes `Casks/agent-outbox.rb`, then
+  only `Formula/agent-outbox.rb` changes for later bumps. Its
+  `tap_migrations.json` must map `agent-outbox` to
+  `conn-castle/tap/agent-outbox` so Homebrew can move existing Cask installs.
 
 The release workflow checks every uploaded asset without authentication before
 it requests a tap change. A private repository therefore fails explicitly after
@@ -463,8 +467,10 @@ derives all four platform checksums from that exact release set. The production
 workflow requires Ruby syntax, Homebrew style and audit checks before
 deployment, then copies the certified formula into `conn-castle/homebrew-tap`
 through a bot-authored pull request. The first Formula PR removes the old Cask
-in the same change. After the tap workflow merges it, verify from an
-unauthenticated machine:
+in the same change. Homebrew then moves an existing Cask install on
+`brew update` only if that user already trusts the Formula or the tap; the
+[README](../../README.md) gives the manual steps. After the tap workflow merges
+the pull request, verify from an unauthenticated machine:
 
 ```bash
 brew install conn-castle/tap/agent-outbox
