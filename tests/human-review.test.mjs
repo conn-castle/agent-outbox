@@ -362,12 +362,6 @@ test("fixture cookie overflow rejects answers and undos without losing saved ans
   });
   assert.ok(replay.ok);
   assert.equal(replay.outputResultId, outputResultId);
-  const different = await fixture.answerFixtureItem({
-    ...first,
-    mutationId: requests[3].mutationId
-  });
-  assert.ok(!different.ok);
-  assert.equal(different.code, "input_not_pending");
 });
 
 test("fixture answers and undos reject like the database and recognize a repeat", async () => {

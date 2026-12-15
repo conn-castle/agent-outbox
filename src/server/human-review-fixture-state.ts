@@ -8,7 +8,6 @@ import type { HumanMutationState } from "../shared/human-mutation.ts";
 
 const COOKIE_NAME = "agent_outbox_fixture_resolved";
 const VERSION_COOKIE_NAME = "agent_outbox_fixture_version";
-const MAX_RESOLVED_ITEMS = 50;
 const MAX_COOKIE_BYTES = 3500;
 const FIXTURE_COOKIE_OPTIONS = {
   httpOnly: true,
@@ -154,6 +153,7 @@ export async function undoFixtureAnswer(target: {
       "Output result has already been read by the caller."
     );
   }
+  // Keep the production undo revision across subsequent server renders.
   current[inputItemId] = {
     actionDisplay: canonical.output.actionDisplay,
     callerId: canonical.caller.callerId,
@@ -254,10 +254,7 @@ function writeFixtureState(
 ): FixtureMutationResult {
   const serialized = JSON.stringify(items);
   // Next.js percent-encodes the value in Set-Cookie.
-  if (
-    Object.keys(items).length > MAX_RESOLVED_ITEMS ||
-    encodeURIComponent(serialized).length > MAX_COOKIE_BYTES
-  ) {
+  if (encodeURIComponent(serialized).length > MAX_COOKIE_BYTES) {
     return fixtureFailure(
       "fixture_cookie_full",
       "The browser fixture cookie is full. The change was not saved."
