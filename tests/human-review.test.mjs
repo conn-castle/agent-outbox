@@ -33,7 +33,6 @@ import {
   localDateTimeBound,
   visualUnitSuffix
 } from "../src/components/human/review-format.ts";
-import { fixtureResolvedItemsCookieValue } from "../src/server/human-review-fixture-state.ts";
 import * as apiErrors from "../src/server/api-errors.ts";
 import * as humanReviewFixture from "../src/server/human-review-fixture.ts";
 import { fixtureResolvedOutputResultId } from "../src/server/human-review-fixture.ts";
@@ -272,30 +271,6 @@ test("human review view accepts every sort field in order and removes duplicates
   ]);
 });
 
-test("fixture resolved-item cookies keep the newest entries within a byte budget", () => {
-  /** @type {Record<string, import("../src/server/human-review-fixture-state.ts").FixtureResolvedItem>} */
-  const items = {};
-  for (let index = 0; index < 50; index += 1) {
-    const inputItemId = `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`;
-    items[inputItemId] = {
-      actionDisplay: "A".repeat(160),
-      callerId,
-      answeredAt: "2026-08-20T00:00:00.000Z"
-    };
-  }
-
-  const serialized = fixtureResolvedItemsCookieValue(items);
-  assert.ok(serialized);
-  assert.ok(Buffer.byteLength(serialized, "utf8") <= 3500);
-  const parsed = JSON.parse(serialized);
-  const ids = Object.keys(parsed);
-  assert.ok(ids.length > 0);
-  assert.ok(ids.length < 50);
-  assert.equal(ids.includes("00000000-0000-4000-8000-000000000049"), true);
-  assert.equal(ids.includes("00000000-0000-4000-8000-000000000000"), false);
-  assert.equal(fixtureResolvedItemsCookieValue({}), null);
-});
-
 test("fixture resolved items leave pending and appear as answered history", () => {
   /** @type {import("../src/shared/human-review-view.ts").HumanReviewView} */
   const pendingView = {
@@ -329,28 +304,104 @@ test("fixture resolved items leave pending and appear as answered history", () =
   assert.equal(historyRow.output?.actionDisplay, "Approve");
 });
 
-test("fixture answers and undos reject like the database and recognize a repeat", async () => {
+function fixtureWithCookies() {
   /** @type {Map<string, string>} */
   const jar = new Map();
   const cookies = {
     /** @param {string} name */
     get: (name) => (jar.has(name) ? { value: jar.get(name) } : undefined),
     /** @param {string} name @param {string} value */
-    set: (name, value) => void jar.set(name, value),
-    /** @param {string} name */
-    delete: (name) => void jar.delete(name)
+    set: (name, value) => void jar.set(name, value)
   };
-  const fixtureState =
-    /** @type {typeof import("../src/server/human-review-fixture-state.ts")} */ (
-      loadModuleForTest("src/server/human-review-fixture-state.ts", {
-        globals: { Buffer },
-        stubs: {
-          "./api-errors.ts": apiErrors,
-          "./human-review-fixture.ts": humanReviewFixture,
-          "next/headers": { cookies: async () => cookies }
-        }
-      })
-    );
+  return /** @type {typeof import("../src/server/human-review-fixture-state.ts")} */ (
+    loadModuleForTest("src/server/human-review-fixture-state.ts", {
+      stubs: {
+        "./api-errors.ts": apiErrors,
+        "./human-review-fixture.ts": humanReviewFixture,
+        "next/headers": { cookies: async () => cookies }
+      }
+    })
+  );
+}
+
+/** @param {import("node:test").TestContext} t */
+function useCoverageFixture(t) {
+  // Only the coverage dataset starts with answered items.
+  const dataset = process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
+  process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = "1";
+  t.after(() => {
+    if (dataset === undefined) {
+      delete process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
+    } else {
+      process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = dataset;
+    }
+  });
+}
+
+test("a full fixture cookie preserves answers and retries and allows undo of a saved answer", async (t) => {
+  useCoverageFixture(t);
+  const seeded = browserFixtureReviewPage({
+    ...defaultHumanReviewView,
+    status: "answered"
+  }).rows.find((row) => row.output?.undoEligible);
+  assert.ok(seeded?.output);
+  const fixture = fixtureWithCookies();
+  // Leave about 100 encoded bytes, less than a new undo record.
+  const requests = browserFixtureReviewPage(defaultHumanReviewView)
+    .rows.slice(0, 4)
+    .map((row, index) => ({
+      inputItemId: row.inputItemId,
+      callerId: row.caller.callerId,
+      expectedRevision: row.currentRevision,
+      actionDisplay: "界".repeat(93),
+      mutationId: `00000000-0000-4000-8000-0000000000c${index}`
+    }));
+  for (const request of requests.slice(0, 3)) {
+    assert.ok((await fixture.answerFixtureItem(request)).ok);
+  }
+  const saved = await fixture.readFixtureResolvedItems();
+  assert.equal(Object.keys(saved).length, 3);
+  const version = await fixture.readFixtureAsOf();
+  const first = requests[0];
+  const outputResultId = fixtureResolvedOutputResultId(
+    first.inputItemId,
+    first.expectedRevision
+  );
+  const seededUndo = {
+    inputItemId: seeded.inputItemId,
+    callerId: seeded.caller.callerId,
+    outputResultId: seeded.output.outputResultId
+  };
+  for (const result of [
+    await fixture.answerFixtureItem(requests[3]),
+    await fixture.undoFixtureAnswer(seededUndo)
+  ]) {
+    assert.ok(!result.ok);
+    assert.equal(result.code, "fixture_cookie_full");
+  }
+  assert.deepEqual(await fixture.readFixtureResolvedItems(), saved);
+  assert.equal(await fixture.readFixtureAsOf(), version);
+  const replay = await fixture.answerFixtureItem({
+    ...first,
+    expectedRevision: 999
+  });
+  assert.ok(replay.ok);
+  assert.equal(replay.outputResultId, outputResultId);
+
+  const undo = { ...first, outputResultId };
+  assert.ok((await fixture.undoFixtureAnswer(undo)).ok);
+  const restored = await fixture.readFixtureResolvedItems();
+  assert.equal(
+    restored[first.inputItemId].currentRevision,
+    first.expectedRevision + 1
+  );
+  assert.ok((await fixture.undoFixtureAnswer(undo)).ok);
+  // Undoing a saved answer freed space for the previously rejected undo.
+  assert.ok((await fixture.undoFixtureAnswer(seededUndo)).ok);
+});
+
+test("fixture answers and undos reject like the database and recognize a repeat", async () => {
+  const fixtureState = fixtureWithCookies();
   /** @param {{ ok: boolean, code?: string }} result */
   const outcome = (result) => (result.ok ? "ok" : result.code);
   const [item, other] = browserFixtureReviewPage(defaultHumanReviewView).rows;
@@ -427,32 +478,18 @@ test("fixture answers and undos reject like the database and recognize a repeat"
     outcome(await undo({ outputResultId: secondRequest })),
     "not_found"
   );
-  // The newest change is the last record, which is the last one trimmed.
-  assert.deepEqual(
-    Object.keys(JSON.parse(jar.get("agent_outbox_fixture_resolved") ?? "{}")),
-    [other.inputItemId, item.inputItemId]
-  );
   // A late repeat of the undone answer is refused: the undo moved the revision.
   assert.equal(outcome(await answer()), "stale_input_revision");
 });
 
 test("an undone answer of an originally answered fixture item can be answered again", (t) => {
-  // Only the coverage dataset starts with answered items.
-  const dataset = process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
-  process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = "1";
-  t.after(() => {
-    if (dataset === undefined) {
-      delete process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
-    } else {
-      process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = dataset;
-    }
-  });
+  useCoverageFixture(t);
   /** @type {import("../src/shared/human-review-view.ts").HumanReviewView} */
   const historyView = { ...defaultHumanReviewView, status: "answered" };
   const target = browserFixtureReviewPage(historyView).rows[0];
   assert.ok(target);
   const answered = browserFixtureReviewDetail(target.inputItemId);
-  assert.ok(answered && answered.actions.length > 0);
+  assert.ok(answered?.output && answered.actions.length > 0);
   assert.equal(
     answered.actions.some((action) => action.answerable),
     false
@@ -461,9 +498,8 @@ test("an undone answer of an originally answered fixture item can be answered ag
   const restored = browserFixtureReviewDetail(target.inputItemId, {
     resolvedItems: {
       [target.inputItemId]: {
-        actionDisplay: "Approve",
         callerId: target.caller.callerId,
-        answeredAt: "2026-08-19T01:00:00.000Z",
+        undoneOutputResultId: answered.output.outputResultId,
         currentRevision: target.currentRevision + 1,
         undone: true
       }

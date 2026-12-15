@@ -282,7 +282,7 @@ function applyFixtureResolvedState<T extends HumanReviewListRow>(
   if (resolved?.currentRevision !== undefined) {
     row = { ...row, currentRevision: resolved.currentRevision };
   }
-  if (!isResolved) {
+  if (!isResolved || resolved?.undone) {
     // An undone answer of an originally answered fixture is pending again.
     return resolved?.undone && row.status === "answered"
       ? {

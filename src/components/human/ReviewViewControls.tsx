@@ -97,7 +97,8 @@ export function ReviewViewControls({
       setOpenViewControl(null);
       return trigger;
     };
-    const handlePointerDown = (event: PointerEvent) => {
+    // Touch generates mousedown on release, when the browser moves focus.
+    const handleMouseDown = (event: MouseEvent) => {
       const target = event.target;
       // Keep the scrim mounted until its click consumes the tap.
       if (
@@ -108,16 +109,34 @@ export function ReviewViewControls({
       ) {
         return;
       }
-      closeViewControl();
+      const trigger = closeViewControl();
+      // Some browsers leave focus on the body even when clicking a control.
+      if (
+        target instanceof Element &&
+        target.closest(
+          "a[href], button, input, select, textarea, label, summary, [tabindex], [contenteditable=true]"
+        )
+      ) {
+        return;
+      }
+      requestAnimationFrame(() => {
+        if (
+          document.activeElement === document.body &&
+          trigger?.isConnected &&
+          trigger.getAttribute("aria-expanded") === "false"
+        ) {
+          trigger.focus({ preventScroll: true });
+        }
+      });
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      closeViewControl()?.focus();
+      closeViewControl()?.focus({ preventScroll: true });
     };
-    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("mousedown", handleMouseDown);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("mousedown", handleMouseDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [openViewControl]);
@@ -200,6 +219,12 @@ function ReviewFilterControl({
   const availableTypes = [...new Set([...typeOptions, ...view.types])].sort(
     compareHumanReviewTypeNames
   );
+
+  function closeAndRestoreFocus() {
+    onOpenChange(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  }
+
   useEffect(() => {
     if (open) popoverRef.current?.querySelector<HTMLElement>("input")?.focus();
   }, [open]);
@@ -217,7 +242,7 @@ function ReviewFilterControl({
         aria-controls="review-filter-popover"
         aria-haspopup="dialog"
         data-view-popover-trigger="filter"
-        onClick={() => onOpenChange(!open)}
+        onClick={open ? closeAndRestoreFocus : () => onOpenChange(true)}
       >
         <Filter aria-hidden="true" />
         <span>Filter</span>
@@ -229,10 +254,7 @@ function ReviewFilterControl({
         sheet={sheet}
         portalTarget={portalTarget}
         closeLabel="Dismiss filter panel"
-        onClose={() => {
-          onOpenChange(false);
-          triggerRef.current?.focus({ preventScroll: true });
-        }}
+        onClose={closeAndRestoreFocus}
       >
         <div
           ref={popoverRef}
@@ -261,7 +283,7 @@ function ReviewFilterControl({
                 type="button"
                 className="sort-icon-button view-close-button"
                 aria-label="Close filter menu"
-                onClick={() => onOpenChange(false)}
+                onClick={closeAndRestoreFocus}
               >
                 <X aria-hidden="true" />
               </button>
@@ -285,7 +307,7 @@ function ReviewFilterControl({
             onChange={(types) => onChange({ types })}
           />
           <div className="view-popover-footer">
-            <button type="button" onClick={() => onOpenChange(false)}>
+            <button type="button" onClick={closeAndRestoreFocus}>
               Done
             </button>
           </div>
@@ -421,7 +443,7 @@ function ReviewSortControl({
         aria-controls="review-sort-popover"
         aria-haspopup="dialog"
         data-view-popover-trigger="sort"
-        onClick={() => onOpenChange(!open)}
+        onClick={open ? closeAndRestoreFocus : () => onOpenChange(true)}
       >
         <span>Sort</span>
         <strong>{recipe}</strong>
