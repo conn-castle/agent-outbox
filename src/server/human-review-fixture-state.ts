@@ -8,7 +8,6 @@ import type { HumanMutationState } from "../shared/human-mutation.ts";
 
 const COOKIE_NAME = "agent_outbox_fixture_resolved";
 const VERSION_COOKIE_NAME = "agent_outbox_fixture_version";
-const MAX_RESOLVED_ITEMS = 50;
 const MAX_COOKIE_BYTES = 3500;
 const FIXTURE_COOKIE_OPTIONS = {
   httpOnly: true,
@@ -18,16 +17,21 @@ const FIXTURE_COOKIE_OPTIONS = {
 } as const;
 
 export type FixtureResolvedItem = {
-  actionDisplay: string;
   callerId: string;
-  answeredAt: string;
-  currentRevision?: number;
-  undone?: boolean;
-  // The output the undo removed, so a repeat of that undo is recognized.
-  undoneOutputResultId?: string;
-  // The request that answered the item, so its retry is recognized.
-  mutationId?: string;
-};
+} & (
+  | {
+      undone?: false;
+      actionDisplay: string;
+      answeredAt: string;
+      currentRevision?: number;
+      mutationId?: string;
+    }
+  | {
+      undone: true;
+      currentRevision: number;
+      undoneOutputResultId: string;
+    }
+);
 
 export type FixtureMutationResult =
   { ok: true } | { ok: false; code: string; message: string };
@@ -101,8 +105,6 @@ export async function answerFixtureItem(item: {
       "Input item revision changed before the answer was submitted."
     );
   }
-  // Re-insert so the newest answer is the last one trimmed from the cookie.
-  delete current[item.inputItemId];
   current[item.inputItemId] = {
     actionDisplay: item.actionDisplay.slice(0, 160) || "Answered",
     callerId: item.callerId,
@@ -110,7 +112,8 @@ export async function answerFixtureItem(item: {
     currentRevision: item.expectedRevision,
     mutationId: item.mutationId
   };
-  writeFixtureState(store, current);
+  const result = writeFixtureState(store, current);
+  if (!result.ok) return result;
   return {
     ok: true,
     outputResultId: fixtureResolvedOutputResultId(
@@ -155,19 +158,14 @@ export async function undoFixtureAnswer(target: {
       "Output result has already been read by the caller."
     );
   }
-  // Keep the production undo revision across subsequent server renders, and
-  // re-insert so the newest undo is the last one trimmed from the cookie.
-  delete current[inputItemId];
+  // Keep the production undo revision across subsequent server renders.
   current[inputItemId] = {
-    actionDisplay: canonical.output.actionDisplay,
     callerId: canonical.caller.callerId,
-    answeredAt: canonical.output.answeredAt,
     currentRevision: canonical.currentRevision + 1,
     undone: true,
     undoneOutputResultId: target.outputResultId
   };
-  writeFixtureState(store, current);
-  return { ok: true };
+  return writeFixtureState(store, current);
 }
 
 /**
@@ -217,9 +215,6 @@ function parseResolvedItems(
         continue;
       }
       items[inputItemId] = value;
-      if (Object.keys(items).length >= MAX_RESOLVED_ITEMS) {
-        break;
-      }
     }
     return items;
   } catch {
@@ -232,46 +227,32 @@ function isResolvedItem(value: unknown): value is FixtureResolvedItem {
     return false;
   }
   const item = value as Record<string, unknown>;
+  if (
+    typeof item.callerId !== "string" ||
+    !VERSIONED_UUID_PATTERN.test(item.callerId)
+  ) {
+    return false;
+  }
+  const validRevision =
+    Number.isSafeInteger(item.currentRevision) &&
+    Number(item.currentRevision) > 0;
+  if (item.undone === true) {
+    return (
+      validRevision &&
+      typeof item.undoneOutputResultId === "string" &&
+      VERSIONED_UUID_PATTERN.test(item.undoneOutputResultId)
+    );
+  }
   return (
+    (item.undone === undefined || item.undone === false) &&
     typeof item.actionDisplay === "string" &&
     item.actionDisplay.length > 0 &&
-    typeof item.callerId === "string" &&
-    VERSIONED_UUID_PATTERN.test(item.callerId) &&
     typeof item.answeredAt === "string" &&
-    (item.currentRevision === undefined ||
-      (Number.isSafeInteger(item.currentRevision) &&
-        Number(item.currentRevision) > 0)) &&
-    (item.undone === undefined || typeof item.undone === "boolean") &&
-    (item.undoneOutputResultId === undefined ||
-      (typeof item.undoneOutputResultId === "string" &&
-        VERSIONED_UUID_PATTERN.test(item.undoneOutputResultId))) &&
+    (item.currentRevision === undefined || validRevision) &&
     (item.mutationId === undefined ||
       (typeof item.mutationId === "string" &&
         VERSIONED_UUID_PATTERN.test(item.mutationId)))
   );
-}
-
-export function fixtureResolvedItemsCookieValue(
-  items: Record<string, FixtureResolvedItem>
-): string | null {
-  const ids = Object.keys(items);
-  if (ids.length === 0) {
-    return null;
-  }
-  let retained = ids.slice(-MAX_RESOLVED_ITEMS);
-  let serialized = JSON.stringify(
-    Object.fromEntries(retained.map((id) => [id, items[id]]))
-  );
-  while (
-    retained.length > 1 &&
-    Buffer.byteLength(serialized, "utf8") > MAX_COOKIE_BYTES
-  ) {
-    retained = retained.slice(1);
-    serialized = JSON.stringify(
-      Object.fromEntries(retained.map((id) => [id, items[id]]))
-    );
-  }
-  return serialized;
 }
 
 async function cookieStore() {
@@ -282,16 +263,20 @@ async function cookieStore() {
 function writeFixtureState(
   store: Awaited<ReturnType<typeof cookieStore>>,
   items: Record<string, FixtureResolvedItem>
-) {
+): FixtureMutationResult {
+  const serialized = JSON.stringify(items);
+  // Next.js percent-encodes the value in Set-Cookie.
+  if (encodeURIComponent(serialized).length > MAX_COOKIE_BYTES) {
+    return fixtureFailure(
+      "fixture_cookie_full",
+      "The browser fixture cookie is full. The change was not saved."
+    );
+  }
   store.set(
     VERSION_COOKIE_NAME,
     String(parseVersion(store.get(VERSION_COOKIE_NAME)) + 1),
     FIXTURE_COOKIE_OPTIONS
   );
-  const serialized = fixtureResolvedItemsCookieValue(items);
-  if (serialized == null) {
-    store.delete(COOKIE_NAME);
-    return;
-  }
   store.set(COOKIE_NAME, serialized, FIXTURE_COOKIE_OPTIONS);
+  return { ok: true };
 }
