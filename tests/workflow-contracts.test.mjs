@@ -473,10 +473,10 @@ test("production deploy workflow guard accepts only the manual deploy contract",
       withoutHomebrewPublication,
       "24.18.0"
     ).includes(
-      ".github/workflows/deploy-production.yml must verify the public CLI release and open the guarded Homebrew cask PR after publication"
+      ".github/workflows/deploy-production.yml must verify the public CLI release and open the guarded Homebrew formula PR after publication"
     ),
     true,
-    "numbered releases must retain CLI asset and Homebrew cask publication"
+    "numbered releases must retain CLI asset and Homebrew formula publication"
   );
 
   const withoutPreDeployCliCertification = deployWorkflow.replace(
@@ -497,6 +497,19 @@ test("production deploy workflow guard accepts only the manual deploy contract",
     ),
     true,
     "CLI packaging and Homebrew validation must complete before production deploy"
+  );
+
+  const withoutNotaryKey = deployWorkflow.replace(
+    "APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY }}",
+    ""
+  );
+  assert.notEqual(withoutNotaryKey, deployWorkflow);
+  assert.equal(
+    validateProductionDeployWorkflow(withoutNotaryKey, "24.18.0").includes(
+      ".github/workflows/deploy-production.yml must include pre-deploy CLI artifact certification"
+    ),
+    true,
+    "the numbered CLI build must receive every Apple signing credential"
   );
 
   const withoutAssetUpload = deployWorkflow.replace(

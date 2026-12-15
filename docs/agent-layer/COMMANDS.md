@@ -304,7 +304,7 @@ check runs first in `make check` and does not require the Go toolchain.
 make go-build
 ```
 
-Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Builds
+Run from: repo root Prerequisites: Go `1.27.5` must be available. Notes: Builds
 the `agent-outbox` binary to `dist/agent-outbox` with build-time version
 metadata and without requiring Node or Python at runtime.
 
@@ -314,7 +314,7 @@ metadata and without requiring Node or Python at runtime.
 make go-test
 ```
 
-Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Runs
+Run from: repo root Prerequisites: Go `1.27.5` must be available. Notes: Runs
 `go test ./...` from `cli/` for config, caller selection, base URL, exit-code,
 deterministic/no-color output, credentials-file, HTTP-client, caller control-plane,
 data-plane, utility command, terminal-docs, doctor, upgrade, version, and help
@@ -326,7 +326,7 @@ behavior.
 make go-lint
 ```
 
-Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Runs
+Run from: repo root Prerequisites: Go `1.27.5` must be available. Notes: Runs
 `go vet ./...` from `cli/`.
 
 - Format Go CLI source
@@ -335,7 +335,7 @@ Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Runs
 make go-fmt
 ```
 
-Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Applies
+Run from: repo root Prerequisites: Go `1.27.5` must be available. Notes: Applies
 `gofmt` to Go source under `cli/`.
 
 - Run the Go CLI verification gate
@@ -344,7 +344,7 @@ Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Applies
 make go-check
 ```
 
-Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Runs a
+Run from: repo root Prerequisites: Go `1.27.5` must be available. Notes: Runs a
 non-mutating Go format check, `go vet`, Go unit tests, and the binary build to
 `dist/agent-outbox`. The release-check workflow runs this as a sibling gate;
 the credential-free Node `make check` remains separate.
@@ -355,11 +355,11 @@ the credential-free Node `make check` remains separate.
 make package-check
 ```
 
-Run from: repo root Prerequisites: Go `1.26.4` must be available. Notes: Runs
-pinned GoReleaser `github.com/goreleaser/goreleaser/v2@v2.16.0` through
+Run from: repo root Prerequisites: Go `1.27.5` must be available. Notes: Runs
+pinned GoReleaser `github.com/goreleaser/goreleaser/v2@v2.20.6` through
 `go run`, validates `.goreleaser.yaml`, and builds a local
 `release --snapshot --clean` package set. Renderer unit tests are covered by
-`make go-check`; exact numbered-release cask rendering runs in
+`make go-check`; exact numbered-release formula rendering runs in
 `make cli-release-dist` against `checksums.txt`, not snapshot names. This command
 must not publish, tag, upload, deploy, or require private provider credentials.
 
@@ -369,15 +369,15 @@ must not publish, tag, upload, deploy, or require private provider credentials.
 make cli-release-dist RELEASE_TAG=vX.Y.Z
 ```
 
-Run from: repo root. Prerequisites: Go `1.26.4` must be available, the stable
+Run from: repo root. Prerequisites: Go `1.27.5` must be available, the stable
 tag must exist locally, and it must point at `HEAD`. Notes: Runs pinned
 GoReleaser for the exact tag with publishing disabled, producing four platform
 archives and `checksums.txt`, then renders
-`dist/homebrew/Casks/agent-outbox.rb` through the project-owned Go renderer.
+`dist/homebrew/Formula/agent-outbox.rb` through the project-owned Go renderer.
 The production release workflow creates or verifies an ephemeral exact local
 tag, runs this command plus Ruby and Homebrew style checks before deployment,
 and passes the same certified files to post-deploy publication. This command
-itself performs no remote mutation.
+submits macOS binaries to Apple and requires the [signing credentials](../ops/secrets.md).
 
 - Release verification gate
 
@@ -385,7 +385,7 @@ itself performs no remote mutation.
 make release-check
 ```
 
-Run from: repo root Prerequisites: `make setup` has completed and Go `1.26.4`
+Run from: repo root Prerequisites: `make setup` has completed and Go `1.27.5`
 must be available. Notes: Canonical non-publishing release/package verification
 gate. It runs `make check`, `make go-check`, `make package-check`, and
 `make marketing-verify`. It must
@@ -732,6 +732,8 @@ print configured values.
 make setup
 make check
 make go-check
+corepack pnpm run worker:build
+# Run the workflow's local Wrangler /contact smoke step.
 make package-check marketing-verify
 make browser
 make migration-replay
@@ -739,14 +741,15 @@ make test-database
 ```
 
 Run from: GitHub Actions checkout root Prerequisites: Workflow provisions Node
-`24.18.0` and Go `1.26.4`, installs Playwright Chromium for browser tests, and
+`24.18.0` and Go `1.27.5`, installs Playwright Chromium for browser tests, and
 provides a raw `postgres:17` service for migration replay and database verification.
 Notes: `.github/workflows/release-check.yml` serves PRs, pushes to `main`, manual
 dispatch, and production certification with read-only repository permissions.
-The workflow runs each verification lane once; `make release-check` waits for
-check/go-check and runs only package/marketing verification after its prerequisite
-result guard succeeds. See [CI gates](../ops/release.md#ci-gates) for the
-browser matrix, required aggregate, and concurrency rules.
+The `make release-check` job waits for `check` and `go-check`, then builds and
+smokes the Worker before package and marketing verification. The workflow has
+the Wrangler command and response assertions. See the
+[Worker smoke step](../../.github/workflows/release-check.yml) and
+[CI gates](../ops/release.md#ci-gates).
 
 - GitHub Actions Policy gates
 

@@ -1077,22 +1077,131 @@ for (const [code, message] of [
 }
 
 test("temporarily failed undo keeps Undo available for retry", async ({
-  page
+  page,
+  isMobile
 }) => {
+  if (isMobile) await page.setViewportSize({ width: 360, height: 740 });
   const [, action] = actions[0];
   await openQueue(page);
   await answer(page, action);
-  await page.route("**/human/mutations", (route) =>
-    route.fulfill({ status: 503, body: "Service Unavailable" })
-  );
+  let mutations = 0;
+  await page.route("**/human/mutations", (route) => {
+    mutations += 1;
+    return route.fulfill({ status: 503, body: "Service Unavailable" });
+  });
   await undo(page);
-  await expect(page.locator(".last-action-error")).toContainText(
-    "temporarily unavailable"
-  );
-  await page.unroute("**/human/mutations");
+  const message = `Undo not confirmed for “${permit}”: Action is temporarily unavailable.`;
+  const alert = page.getByRole("alert").filter({ hasText: message });
+  const dismiss = alert.getByRole("button", {
+    name: "Dismiss error",
+    exact: true
+  });
+  const behind = row(page, followUp).getByRole("button", {
+    name: "Approve follow-up",
+    exact: true
+  });
+  await expect(alert).toHaveAttribute("title", message);
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  const mutationsBeforeDismiss = mutations;
+  if (isMobile) {
+    expect(
+      await alert
+        .locator(":scope > span")
+        .evaluate(
+          (text) =>
+            text.scrollWidth <= text.clientWidth &&
+            text.scrollHeight <= text.clientHeight
+        )
+    ).toBe(true);
+    const { x, y, width, height } = (await dismiss.boundingBox())!;
+    expect(Math.min(width, height)).toBeGreaterThanOrEqual(44);
+    const tap = { x: x + 8, y: y + height / 2 };
+    expect(
+      await behind.evaluate((button, point) => {
+        const { top, height } = button.getBoundingClientRect();
+        scrollBy({ top: top + height / 2 - point.y, behavior: "instant" });
+        return document.elementsFromPoint(point.x, point.y).includes(button);
+      }, tap)
+    ).toBe(true);
+    await page.touchscreen.tap(tap.x, tap.y);
+  } else {
+    await dismiss.click();
+  }
+  await expect(alert).toHaveCount(0);
+  await expect(behind).toBeEnabled();
+  expect(mutations).toBe(mutationsBeforeDismiss);
   await expect(
     page.getByRole("button", { name: `Undo “${action}”`, exact: true })
   ).toBeVisible();
+});
+
+test("long Undo errors scroll on phone and tablet widths", async ({
+  page,
+  isMobile
+}) => {
+  test.skip(
+    !isMobile,
+    "This alert layout is for touch input or narrow viewports"
+  );
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openQueue(page);
+  await answer(page, actions[0][1]);
+  const message =
+    "The review could not be restored. ".repeat(100) + "Try again.";
+  await page.route("**/human/mutations", async (route) => {
+    const form = await mutationForm(route.request());
+    await route.fulfill({
+      status: 503,
+      json: {
+        ok: false,
+        operation: "undo",
+        inputItemIds: form.getAll("inputItemId"),
+        code: "temporary_unavailable",
+        message
+      }
+    });
+  });
+  await undo(page);
+
+  const alert = page.getByRole("alert").filter({ hasText: message });
+  const text = alert.locator(":scope > span");
+  const dismiss = alert.getByRole("button", {
+    name: "Dismiss error",
+    exact: true
+  });
+  for (const width of [360, 1180]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await expect(page.getByTestId("last-answer-undo")).toBeInViewport({
+      ratio: 1
+    });
+    await expect(text).toBeInViewport({ ratio: 1 });
+    await expect(dismiss).toBeInViewport({ ratio: 1 });
+    await text.evaluate((element) => {
+      element.scrollTop = 0;
+    });
+    await text.hover();
+    await page.mouse.wheel(0, 10_000);
+    await expect
+      .poll(() => text.evaluate((element) => element.scrollTop))
+      .toBeGreaterThan(0);
+
+    await page.evaluate(() =>
+      scrollTo({
+        top: document.documentElement.scrollHeight,
+        behavior: "instant"
+      })
+    );
+    const lastRow = (await page
+      .locator("article.review-row")
+      .last()
+      .boundingBox())!;
+    expect(lastRow.y + lastRow.height).toBeLessThanOrEqual(
+      (await alert.boundingBox())!.y
+    );
+  }
+  await dismiss.tap();
+  await expect(alert).toHaveCount(0);
 });
 
 test("mobile view sheets shield the sticky header and failed Undo alert", async ({

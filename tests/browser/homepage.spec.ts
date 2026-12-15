@@ -24,7 +24,7 @@ test("the homepage presents public installation and caller connection", async ({
     })
   ).toBeVisible();
   await expect(accessSection).toContainText(
-    "brew install --cask conn-castle/tap/agent-outbox"
+    "brew install conn-castle/tap/agent-outbox"
   );
   await expect(accessSection).toContainText(
     "agent-outbox caller connect my-agent"

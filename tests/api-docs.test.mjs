@@ -161,10 +161,7 @@ test("branded docs bundle has curated guides and generated reference", () => {
   const quickstart = generatedDocs.documents.find(
     (/** @type {any} */ document) => document.slug === "quickstart"
   ).source;
-  assert.match(
-    quickstart,
-    /brew install --cask conn-castle\/tap\/agent-outbox/
-  );
+  assert.match(quickstart, /brew install conn-castle\/tap\/agent-outbox/);
   assert.match(quickstart, /agent-outbox caller connect my-agent/);
   assert.match(quickstart, /asks a signed-in person to approve the caller/);
   assert.doesNotMatch(quickstart, /invited testers|Request caller access/);
