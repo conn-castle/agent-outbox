@@ -17,16 +17,21 @@ const FIXTURE_COOKIE_OPTIONS = {
 } as const;
 
 export type FixtureResolvedItem = {
-  actionDisplay: string;
   callerId: string;
-  answeredAt: string;
-  currentRevision?: number;
-  undone?: boolean;
-  // The output the undo removed, so a repeat of that undo is recognized.
-  undoneOutputResultId?: string;
-  // The request that answered the item, so its retry is recognized.
-  mutationId?: string;
-};
+} & (
+  | {
+      undone?: false;
+      actionDisplay: string;
+      answeredAt: string;
+      currentRevision?: number;
+      mutationId?: string;
+    }
+  | {
+      undone: true;
+      currentRevision: number;
+      undoneOutputResultId: string;
+    }
+);
 
 export type FixtureMutationResult =
   { ok: true } | { ok: false; code: string; message: string };
@@ -155,9 +160,7 @@ export async function undoFixtureAnswer(target: {
   }
   // Keep the production undo revision across subsequent server renders.
   current[inputItemId] = {
-    actionDisplay: canonical.output.actionDisplay,
     callerId: canonical.caller.callerId,
-    answeredAt: canonical.output.answeredAt,
     currentRevision: canonical.currentRevision + 1,
     undone: true,
     undoneOutputResultId: target.outputResultId
@@ -224,19 +227,28 @@ function isResolvedItem(value: unknown): value is FixtureResolvedItem {
     return false;
   }
   const item = value as Record<string, unknown>;
+  if (
+    typeof item.callerId !== "string" ||
+    !VERSIONED_UUID_PATTERN.test(item.callerId)
+  ) {
+    return false;
+  }
+  const validRevision =
+    Number.isSafeInteger(item.currentRevision) &&
+    Number(item.currentRevision) > 0;
+  if (item.undone === true) {
+    return (
+      validRevision &&
+      typeof item.undoneOutputResultId === "string" &&
+      VERSIONED_UUID_PATTERN.test(item.undoneOutputResultId)
+    );
+  }
   return (
+    (item.undone === undefined || item.undone === false) &&
     typeof item.actionDisplay === "string" &&
     item.actionDisplay.length > 0 &&
-    typeof item.callerId === "string" &&
-    VERSIONED_UUID_PATTERN.test(item.callerId) &&
     typeof item.answeredAt === "string" &&
-    (item.currentRevision === undefined ||
-      (Number.isSafeInteger(item.currentRevision) &&
-        Number(item.currentRevision) > 0)) &&
-    (item.undone === undefined || typeof item.undone === "boolean") &&
-    (item.undoneOutputResultId === undefined ||
-      (typeof item.undoneOutputResultId === "string" &&
-        VERSIONED_UUID_PATTERN.test(item.undoneOutputResultId))) &&
+    (item.currentRevision === undefined || validRevision) &&
     (item.mutationId === undefined ||
       (typeof item.mutationId === "string" &&
         VERSIONED_UUID_PATTERN.test(item.mutationId)))

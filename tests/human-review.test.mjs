@@ -324,16 +324,36 @@ function fixtureWithCookies() {
   );
 }
 
-test("fixture cookie overflow rejects answers and undos without losing saved answers or retries", async () => {
+/** @param {import("node:test").TestContext} t */
+function useCoverageFixture(t) {
+  // Only the coverage dataset starts with answered items.
+  const dataset = process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
+  process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = "1";
+  t.after(() => {
+    if (dataset === undefined) {
+      delete process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
+    } else {
+      process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = dataset;
+    }
+  });
+}
+
+test("a full fixture cookie preserves answers and retries and allows undo of a saved answer", async (t) => {
+  useCoverageFixture(t);
+  const seeded = browserFixtureReviewPage({
+    ...defaultHumanReviewView,
+    status: "answered"
+  }).rows.find((row) => row.output?.undoEligible);
+  assert.ok(seeded?.output);
   const fixture = fixtureWithCookies();
-  // Three answers nearly fill the cookie after Next.js percent-encodes them.
+  // Leave about 100 encoded bytes, less than a new undo record.
   const requests = browserFixtureReviewPage(defaultHumanReviewView)
     .rows.slice(0, 4)
     .map((row, index) => ({
       inputItemId: row.inputItemId,
       callerId: row.caller.callerId,
       expectedRevision: row.currentRevision,
-      actionDisplay: "界".repeat(96),
+      actionDisplay: "界".repeat(93),
       mutationId: `00000000-0000-4000-8000-0000000000c${index}`
     }));
   for (const request of requests.slice(0, 3)) {
@@ -347,9 +367,14 @@ test("fixture cookie overflow rejects answers and undos without losing saved ans
     first.inputItemId,
     first.expectedRevision
   );
+  const seededUndo = {
+    inputItemId: seeded.inputItemId,
+    callerId: seeded.caller.callerId,
+    outputResultId: seeded.output.outputResultId
+  };
   for (const result of [
     await fixture.answerFixtureItem(requests[3]),
-    await fixture.undoFixtureAnswer({ ...first, outputResultId })
+    await fixture.undoFixtureAnswer(seededUndo)
   ]) {
     assert.ok(!result.ok);
     assert.equal(result.code, "fixture_cookie_full");
@@ -362,6 +387,17 @@ test("fixture cookie overflow rejects answers and undos without losing saved ans
   });
   assert.ok(replay.ok);
   assert.equal(replay.outputResultId, outputResultId);
+
+  const undo = { ...first, outputResultId };
+  assert.ok((await fixture.undoFixtureAnswer(undo)).ok);
+  const restored = await fixture.readFixtureResolvedItems();
+  assert.equal(
+    restored[first.inputItemId].currentRevision,
+    first.expectedRevision + 1
+  );
+  assert.ok((await fixture.undoFixtureAnswer(undo)).ok);
+  // Undoing a saved answer freed space for the previously rejected undo.
+  assert.ok((await fixture.undoFixtureAnswer(seededUndo)).ok);
 });
 
 test("fixture answers and undos reject like the database and recognize a repeat", async () => {
@@ -447,22 +483,13 @@ test("fixture answers and undos reject like the database and recognize a repeat"
 });
 
 test("an undone answer of an originally answered fixture item can be answered again", (t) => {
-  // Only the coverage dataset starts with answered items.
-  const dataset = process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
-  process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = "1";
-  t.after(() => {
-    if (dataset === undefined) {
-      delete process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE;
-    } else {
-      process.env.AGENT_OUTBOX_BROWSER_COVERAGE_FIXTURE = dataset;
-    }
-  });
+  useCoverageFixture(t);
   /** @type {import("../src/shared/human-review-view.ts").HumanReviewView} */
   const historyView = { ...defaultHumanReviewView, status: "answered" };
   const target = browserFixtureReviewPage(historyView).rows[0];
   assert.ok(target);
   const answered = browserFixtureReviewDetail(target.inputItemId);
-  assert.ok(answered && answered.actions.length > 0);
+  assert.ok(answered?.output && answered.actions.length > 0);
   assert.equal(
     answered.actions.some((action) => action.answerable),
     false
@@ -471,9 +498,8 @@ test("an undone answer of an originally answered fixture item can be answered ag
   const restored = browserFixtureReviewDetail(target.inputItemId, {
     resolvedItems: {
       [target.inputItemId]: {
-        actionDisplay: "Approve",
         callerId: target.caller.callerId,
-        answeredAt: "2026-08-19T01:00:00.000Z",
+        undoneOutputResultId: answered.output.outputResultId,
         currentRevision: target.currentRevision + 1,
         undone: true
       }
