@@ -238,6 +238,12 @@ events whose required `created` ordering metadata violates the Stripe event
 contract fail before ledger insertion and return a retry-visible `503`; they are
 not recorded as successfully processed or silently discarded.
 
+For failed invoice payments and subscription changes that start a fixed
+downgrade grace period, the configured seven days run from the verified Stripe
+event’s `created` timestamp. Delivery and processing delays do not extend the
+deadline. An event first processed after that deadline records an already
+expired grace period.
+
 The webhook parser accepts both the pre-basil and the
 `2025-03-31.basil`-and-later shapes of two moved fields: billing periods read
 from `items.data[].current_period_end` or the earlier subscription-level

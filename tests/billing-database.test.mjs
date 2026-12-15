@@ -596,7 +596,6 @@ test(
     const concurrentEarlierEventId = `evt_equal_earlier_${crypto.randomUUID()}`;
     const concurrentLaterEventId = `evt_equal_later_${crypto.randomUUID()}`;
     const newerCreated = 1783296000;
-    const now = new Date("2026-07-05T00:00:00.000Z");
     /** @type {() => void} */
     let releaseConcurrentEarlier = () => {};
     /** @type {Promise<import("../src/server/billing.ts").StripeEventOutcome> | null} */
@@ -636,7 +635,7 @@ test(
             requestId: `stripe-ordering-${stripeEvent.id}`,
             authSurface: "control_plane"
           },
-          (query) => processStripeEventInTransaction(query, stripeEvent, now)
+          (query) => processStripeEventInTransaction(query, stripeEvent)
         );
 
       assert.deepEqual(
@@ -727,8 +726,7 @@ test(
                 return result;
               }
             ),
-            event(concurrentEarlierEventId, newerCreated, "canceled"),
-            now
+            event(concurrentEarlierEventId, newerCreated, "canceled")
           )
       );
       const earlierProcessing =

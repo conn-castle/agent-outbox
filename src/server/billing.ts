@@ -720,7 +720,6 @@ export async function handleStripeWebhookRequest(
     connectionString: string;
     config?: BillingConfig;
     stripe?: StripeClient;
-    now?: Date;
     runTransaction?: BillingTransactionRunner;
   }
 ): Promise<ApiResult<BillingWebhookData>> {
@@ -782,7 +781,7 @@ export async function handleStripeWebhookRequest(
     outcome = await runTransaction(
       input.connectionString,
       { requestId: context.requestId, authSurface: "control_plane" },
-      (query) => processStripeEventInTransaction(query, event, input.now)
+      (query) => processStripeEventInTransaction(query, event)
     );
   } catch (error) {
     return apiTransactionFailure(error, context, {
@@ -832,8 +831,7 @@ function emitStripeWebhookWarning(
 
 export async function processStripeEventInTransaction(
   query: ProductTransactionQuery,
-  event: Stripe.Event,
-  now: Date = new Date()
+  event: Stripe.Event
 ): Promise<StripeEventOutcome> {
   const eventCreatedAt = stripeEventCreatedAt(event);
   const inserted = await query<InsertWebhookEventRow>(
@@ -847,8 +845,7 @@ export async function processStripeEventInTransaction(
     query,
     event,
     eventCreatedAt,
-    inserted.rows[0].stripe_receipt_order,
-    now
+    inserted.rows[0].stripe_receipt_order
   );
   if (outcome.status === "applied") {
     await query(
@@ -1076,8 +1073,7 @@ async function applyStripeEventInTransaction(
   query: ProductTransactionQuery,
   event: Stripe.Event,
   eventCreatedAt: Date,
-  eventReceiptOrder: string | null,
-  now: Date
+  eventReceiptOrder: string | null
 ): Promise<StripeEventOutcome> {
   switch (event.type) {
     case "checkout.session.completed":
@@ -1094,16 +1090,14 @@ async function applyStripeEventInTransaction(
         query,
         event.data.object,
         eventCreatedAt,
-        eventReceiptOrder,
-        now
+        eventReceiptOrder
       );
     case "invoice.payment_failed":
       return applyInvoicePaymentFailed(
         query,
         event.data.object,
         eventCreatedAt,
-        eventReceiptOrder,
-        now
+        eventReceiptOrder
       );
     default:
       return { status: "unhandled_type" };
@@ -1303,8 +1297,7 @@ async function applySubscriptionEvent(
   query: ProductTransactionQuery,
   object: Stripe.Event.Data.Object,
   eventCreatedAt: Date,
-  eventReceiptOrder: string | null,
-  now: Date
+  eventReceiptOrder: string | null
 ): Promise<StripeEventOutcome> {
   if (!isJsonRecord(object)) {
     return { status: "unapplied", reason: "invalid_object", accountId: null };
@@ -1336,7 +1329,7 @@ async function applySubscriptionEvent(
   const transition = billingTransitionForSubscription(
     object,
     currentPeriodEnd,
-    now
+    eventCreatedAt
   );
   const result = await query<AccountUpdateRow>(
     subscriptionBillingUpdateStatement({
@@ -1362,8 +1355,7 @@ async function applyInvoicePaymentFailed(
   query: ProductTransactionQuery,
   object: Stripe.Event.Data.Object,
   eventCreatedAt: Date,
-  eventReceiptOrder: string | null,
-  now: Date
+  eventReceiptOrder: string | null
 ): Promise<StripeEventOutcome> {
   if (!isJsonRecord(object)) {
     return { status: "unapplied", reason: "invalid_object", accountId: null };
@@ -1414,7 +1406,7 @@ async function applyInvoicePaymentFailed(
       priceId: null,
       subscriptionStatus: "payment_failed",
       billingStatus: "past_due",
-      graceEndsAt: graceEndsAt(now),
+      graceEndsAt: graceEndsAt(eventCreatedAt),
       currentPeriodEnd: null,
       eventCreatedAt,
       eventReceiptOrder
@@ -1444,7 +1436,7 @@ function accountUpdateOutcome(
 function billingTransitionForSubscription(
   subscription: Record<string, unknown>,
   currentPeriodEnd: Date | null,
-  now: Date
+  eventCreatedAt: Date
 ): { billingStatus: BillingStatus; graceEndsAt: Date | null } {
   const status = stringValue(subscription.status);
   const cancelAtPeriodEnd = subscription.cancel_at_period_end === true;
@@ -1460,14 +1452,22 @@ function billingTransitionForSubscription(
     }
     return { billingStatus: "grace", graceEndsAt: currentPeriodEnd };
   }
+
+  const deadline = graceEndsAt(eventCreatedAt);
   if (status === "canceled" || status === "incomplete_expired") {
-    return { billingStatus: "canceled", graceEndsAt: graceEndsAt(now) };
+    return {
+      billingStatus: "canceled",
+      graceEndsAt: deadline
+    };
   }
   if (status === "past_due" || status === "unpaid" || status === "incomplete") {
-    return { billingStatus: "past_due", graceEndsAt: graceEndsAt(now) };
+    return {
+      billingStatus: "past_due",
+      graceEndsAt: deadline
+    };
   }
 
-  return { billingStatus: "grace", graceEndsAt: graceEndsAt(now) };
+  return { billingStatus: "grace", graceEndsAt: deadline };
 }
 
 function billingRuntime(
@@ -1627,8 +1627,8 @@ function stripeTimestamp(value: unknown): Date | null {
   return new Date(value * 1000);
 }
 
-function graceEndsAt(now: Date) {
-  return new Date(now.getTime() + BILLING_GRACE_DAYS * ONE_DAY_MS);
+function graceEndsAt(eventCreatedAt: Date) {
+  return new Date(eventCreatedAt.getTime() + BILLING_GRACE_DAYS * ONE_DAY_MS);
 }
 
 function nullableTimestampValue(value: Date | null) {
