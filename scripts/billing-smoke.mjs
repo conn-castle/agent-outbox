@@ -73,8 +73,6 @@ export async function runBillingSmokeChecks(env, options = {}) {
     ];
   }
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const baseUrl = env.get("APP_BASE_URL");
   const publicBaseUrl = env.get("PUBLIC_APP_BASE_URL");
   const checks = [
@@ -82,14 +80,6 @@ export async function runBillingSmokeChecks(env, options = {}) {
     priceConfigCheck(env),
     portalConfigCheck(env)
   ];
-  // Live completion creates subscription or charge state, so this command never
-  // runs it; report it so a passing result does not imply it was verified.
-  const liveCompletion = check(
-    "live_completion",
-    "not_run",
-    "owner_authorized_operation",
-    "Full live subscription completion is a separate owner-authorized operation."
-  );
 
   if (!authenticated) {
     checks.push(
@@ -98,13 +88,9 @@ export async function runBillingSmokeChecks(env, options = {}) {
         "not_run",
         "not_selected",
         `Set ${AUTHENTICATED_ENV_NAME}=1 with ${COOKIE_ENV_NAME} to run authenticated no-charge Checkout and Billing Portal checks.`
-      ),
-      liveCompletion
+      )
     );
-    return checks;
-  }
-
-  if (!cookie) {
+  } else if (!cookie) {
     checks.push(
       check(
         "checkout_sessions",
@@ -117,23 +103,28 @@ export async function runBillingSmokeChecks(env, options = {}) {
         "action_required",
         "clerk_session_cookie_required",
         `${COOKIE_ENV_NAME} is required to create a hosted Billing Portal session.`
-      ),
-      liveCompletion
+      )
     );
-    return checks;
+  } else {
+    const send = options.fetchImpl ?? fetch;
+    const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+    // The yearly selection expires the known unpaid monthly session before
+    // replacement. Keep these requests sequential and never complete either URL.
+    checks.push(
+      await checkoutSessionCheck(send, baseUrl, cookie, "monthly", timeoutMs),
+      await checkoutSessionCheck(send, baseUrl, cookie, "yearly", timeoutMs),
+      await portalSessionCheck(send, baseUrl, cookie, timeoutMs)
+    );
   }
 
-  // The yearly selection expires the known unpaid monthly session before
-  // replacement. Keep these requests sequential and never complete either URL.
   checks.push(
-    await checkoutSessionCheck(fetchImpl, baseUrl, cookie, "monthly", timeoutMs)
+    check(
+      "live_completion",
+      "not_run",
+      "owner_authorized_operation",
+      "Full live subscription completion is a separate owner-authorized operation."
+    )
   );
-  checks.push(
-    await checkoutSessionCheck(fetchImpl, baseUrl, cookie, "yearly", timeoutMs)
-  );
-  checks.push(await portalSessionCheck(fetchImpl, baseUrl, cookie, timeoutMs));
-  checks.push(liveCompletion);
-
   return checks;
 }
 
