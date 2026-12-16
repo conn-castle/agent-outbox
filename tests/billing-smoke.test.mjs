@@ -12,6 +12,12 @@ import {
 } from "../scripts/billing-smoke.mjs";
 import { checksSummary, exitCodeForChecks } from "../scripts/hosted-checks.mjs";
 
+const authenticated = { AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED: "1" };
+const authenticatedSessionConfig = {
+  ...authenticated,
+  AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=super-secret-cookie"
+};
+
 function baseEnv(overrides = {}) {
   return new Map(
     Object.entries({
@@ -41,7 +47,7 @@ function jsonResponse(status, body) {
 
 test("billing smoke session checks report request failures", async () => {
   const checks = await runBillingSmokeChecks(
-    baseEnv({ AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=smoke-session" }),
+    baseEnv(authenticatedSessionConfig),
     {
       fetchImpl: async () => {
         throw new Error("boom");
@@ -67,7 +73,7 @@ test("billing smoke session checks report request failures", async () => {
 
 test("billing smoke session checks fall back to unexpected-response codes", async () => {
   const checks = await runBillingSmokeChecks(
-    baseEnv({ AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=smoke-session" }),
+    baseEnv(authenticatedSessionConfig),
     { fetchImpl: /** @type {any} */ (async () => jsonResponse(500, {})) }
   );
   for (const [name, code, message] of [
@@ -99,7 +105,7 @@ test("billing smoke catches invalid base URLs in session checks", async () => {
     baseEnv({
       APP_BASE_URL: "not a url",
       PUBLIC_APP_BASE_URL: "not a url",
-      AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=smoke-session"
+      ...authenticatedSessionConfig
     }),
     { fetchImpl: async () => assert.fail("fetch must not be called") }
   );
@@ -121,13 +127,19 @@ test("billing smoke CLI reports env-file failures, summaries, and exit codes", a
     const emptyPath = path.join(tempDir, "empty.env");
     writeFileSync(emptyPath, "");
     const configuredPath = path.join(tempDir, "configured.env");
+    const authenticatedPath = path.join(tempDir, "authenticated.env");
+    const config = [...baseEnv()]
+      .map(([name, value]) => `${name}=${value}`)
+      .join("\n");
+    writeFileSync(configuredPath, config);
     writeFileSync(
-      configuredPath,
-      [...baseEnv()].map(([name, value]) => `${name}=${value}`).join("\n")
+      authenticatedPath,
+      `${config}\nAGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1`
     );
     const missingConfiguration = {
       ok: false,
       action_required: false,
+      not_run: [],
       checks: [
         {
           name: "configuration",
@@ -138,8 +150,22 @@ test("billing smoke CLI reports env-file failures, summaries, and exit codes", a
         }
       ]
     };
+    const routine = checksSummary(await runBillingSmokeChecks(baseEnv()));
+    assert.equal(routine.ok, true);
+    assert.deepEqual(routine.not_run, [
+      "checkout_monthly",
+      "checkout_yearly",
+      "billing_portal_session",
+      "live_completion"
+    ]);
+    assert.deepEqual(
+      routine.checks
+        .filter((entry) => entry.status === "pass")
+        .map((entry) => entry.name),
+      ["public_urls", "price_config", "portal_config"]
+    );
     const cookieRequired = checksSummary(
-      await runBillingSmokeChecks(baseEnv())
+      await runBillingSmokeChecks(baseEnv(authenticated))
     );
     assert.equal(cookieRequired.action_required, true);
     for (const { label, envPath, status, stdout, stderr } of [
@@ -158,8 +184,15 @@ test("billing smoke CLI reports env-file failures, summaries, and exit codes", a
         stderr: ""
       },
       {
-        label: "configured file without a session cookie",
+        label: "routine configured file",
         envPath: configuredPath,
+        status: 0,
+        stdout: JSON.stringify(routine, null, 2) + "\n",
+        stderr: ""
+      },
+      {
+        label: "authenticated checks selected without a session cookie",
+        envPath: authenticatedPath,
         status: 2,
         stdout: JSON.stringify(cookieRequired, null, 2) + "\n",
         stderr: ""
@@ -238,9 +271,23 @@ test("billing smoke reads explicit env file before runtime smoke fallback", () =
   }
 });
 
-test("billing smoke requires a Clerk session before creating hosted sessions", async () => {
+test("billing smoke rejects invalid selection or a cookie without opt-in", async () => {
+  for (const overrides of [
+    { AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED: "true" },
+    { AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=smoke-session" }
+  ]) {
+    const checks = await runBillingSmokeChecks(baseEnv(overrides), {
+      fetchImpl: async () => assert.fail("fetch must not be called")
+    });
+    assert.equal(exitCodeForChecks(checks), 1);
+    assert.equal(checks[0].code, "invalid_configuration");
+    assert.match(checks[0].message, /AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED/);
+  }
+});
+
+test("billing smoke requires a Clerk session for authenticated checks", async () => {
   let calls = 0;
-  const checks = await runBillingSmokeChecks(baseEnv(), {
+  const checks = await runBillingSmokeChecks(baseEnv(authenticated), {
     fetchImpl: /** @type {any} */ (
       async () => {
         calls += 1;
@@ -257,16 +304,14 @@ test("billing smoke requires a Clerk session before creating hosted sessions", a
     checks
       .filter((entry) => entry.status === "action_required")
       .map((entry) => entry.name),
-    ["checkout_sessions", "billing_portal_session"]
+    ["checkout_monthly", "checkout_yearly", "billing_portal_session"]
   );
 });
 
 test("billing smoke creates no-charge session checks without leaking cookie", async () => {
   const requests = /** @type {Array<{ url: string, init: any }>} */ ([]);
   const checks = await runBillingSmokeChecks(
-    baseEnv({
-      AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=super-secret-cookie"
-    }),
+    baseEnv(authenticatedSessionConfig),
     {
       fetchImpl: /** @type {any} */ (
         async (
@@ -294,8 +339,9 @@ test("billing smoke creates no-charge session checks without leaking cookie", as
   );
   const summary = checksSummary(checks);
 
-  assert.equal(exitCodeForChecks(checks), 2);
-  assert.equal(summary.action_required, true);
+  assert.equal(exitCodeForChecks(checks), 0);
+  assert.equal(summary.ok, true);
+  assert.deepEqual(summary.not_run, ["live_completion"]);
   assert.equal(JSON.stringify(summary).includes("super-secret-cookie"), false);
   assert.deepEqual(
     checks
@@ -320,24 +366,28 @@ test("billing smoke creates no-charge session checks without leaking cookie", as
 });
 
 test("billing smoke fails invalid hosted redirect configuration", async () => {
-  const checks = await runBillingSmokeChecks(
-    baseEnv({
-      PUBLIC_APP_BASE_URL: "http://localhost:38000"
-    })
-  );
+  for (const overrides of [
+    { PUBLIC_APP_BASE_URL: "http://localhost:38000" },
+    ...[
+      "http://app.agent-outbox.dev",
+      "https://",
+      "https://bad host",
+      "https://app.agent-outbox.dev/billing"
+    ].map((url) => ({ APP_BASE_URL: url, PUBLIC_APP_BASE_URL: url }))
+  ]) {
+    const checks = await runBillingSmokeChecks(baseEnv(overrides));
 
-  assert.equal(exitCodeForChecks(checks), 1);
-  assert.equal(
-    checks.find((entry) => entry.name === "public_urls")?.code,
-    "public_urls_mismatch"
-  );
+    assert.equal(exitCodeForChecks(checks), 1, JSON.stringify(overrides));
+    assert.equal(
+      checks.find((entry) => entry.name === "public_urls")?.code,
+      "public_urls_mismatch"
+    );
+  }
 });
 
 test("billing smoke preserves status for non-JSON endpoint responses", async () => {
   const checks = await runBillingSmokeChecks(
-    baseEnv({
-      AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=smoke-session"
-    }),
+    baseEnv(authenticatedSessionConfig),
     {
       fetchImpl: /** @type {any} */ (
         async (
@@ -377,9 +427,7 @@ test("billing smoke preserves status for non-JSON endpoint responses", async () 
 
 test("billing smoke treats missing Stripe customer as portal action_required", async () => {
   const checks = await runBillingSmokeChecks(
-    baseEnv({
-      AGENT_OUTBOX_BILLING_SMOKE_COOKIE: "session=smoke-session"
-    }),
+    baseEnv(authenticatedSessionConfig),
     {
       fetchImpl: /** @type {any} */ (
         async (

@@ -1,6 +1,6 @@
 /**
  * @param {string} name
- * @param {"pass" | "fail" | "action_required"} status
+ * @param {"pass" | "fail" | "action_required" | "not_run"} status
  * @param {string} code
  * @param {string} message
  * @param {Record<string, unknown>} [details]
@@ -42,12 +42,17 @@ export function exitCodeForChecks(checks) {
 }
 
 /**
- * @param {Array<{ status: string }>} checks
+ * `ok` covers only checks that ran; `not_run` names what remains untested.
+ *
+ * @param {Array<{ name: string, status: string }>} checks
  */
 export function checksSummary(checks) {
   return {
-    ok: checks.every((entry) => entry.status === "pass"),
+    ok: exitCodeForChecks(checks) === 0,
     action_required: checks.some((entry) => entry.status === "action_required"),
+    not_run: checks
+      .filter((entry) => entry.status === "not_run")
+      .map((entry) => entry.name),
     checks
   };
 }

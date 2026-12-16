@@ -186,8 +186,12 @@ at once, prefer `"$release_driver" ship <version>` so the same candidate SHA is
 carried through the whole operation automatically.
 
 When configured operator env files are available, also run the post-release
-`make smoke-runtime` and `make hosted-health` checks from the runbook. Report an
-exit code `2` as missing owner evidence, not success.
+`make smoke-runtime` and `make hosted-health` checks from the runbook. The
+routine checks need no manual evidence and must report `ok: true`; read the
+JSON summary as described in the runbook's Hosted Check Results section, because
+`make` exits `2` for any failing run. Report each check in the summary's
+`not_run` list as untested, and a selected operator check with
+`action_required` as unverified, not success.
 
 Report the candidate SHA, pushed branch, workflow URL/result, tag, GitHub
 Release URL, and post-release check results. Never report completion merely

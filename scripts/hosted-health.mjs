@@ -15,6 +15,7 @@ const ENV_FILE_NAME = "AGENT_OUTBOX_HOSTED_HEALTH_ENV_FILE";
 const FALLBACK_ENV_FILE_NAME = "AGENT_OUTBOX_RUNTIME_SMOKE_ENV_FILE";
 const REQUEST_TIMEOUT_MS = 10_000;
 const REQUIRED_ENV_NAMES = ["APP_BASE_URL", "SMOKE_OR_CLEANUP_TOKEN"];
+const EVIDENCE_CHECKS_ENV_NAME = "AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS";
 
 const OPERATOR_EVIDENCE = [
   {
@@ -28,8 +29,7 @@ const OPERATOR_EVIDENCE = [
     name: "file_path",
     envName: "AGENT_OUTBOX_HOSTED_HEALTH_FILE_EVIDENCE",
     code: "file_path_evidence_required",
-    message:
-      "Provide a smoke-safe file upload/download evidence marker before launch."
+    message: "Provide a smoke-safe file upload/download evidence marker."
   },
   {
     name: "audit_events",
@@ -88,6 +88,32 @@ export async function runHostedHealthChecks(env, options = {}) {
     ];
   }
 
+  const selectedEvidence = new Set(
+    (env.get(EVIDENCE_CHECKS_ENV_NAME) ?? "")
+      .split(",")
+      .map((name) => name.trim())
+      .filter(Boolean)
+  );
+  const evidenceNames = OPERATOR_EVIDENCE.map((evidence) => evidence.name);
+  const unknownEvidence = [...selectedEvidence].filter(
+    (name) => !evidenceNames.includes(name)
+  );
+  const unselectedMarkers = OPERATOR_EVIDENCE.filter(
+    (evidence) =>
+      !selectedEvidence.has(evidence.name) && env.get(evidence.envName)?.trim()
+  ).map((evidence) => evidence.envName);
+  const selectionError =
+    unknownEvidence.length > 0
+      ? `${EVIDENCE_CHECKS_ENV_NAME} contains unknown check names. Allowed: ${evidenceNames.join(", ")}`
+      : unselectedMarkers.length > 0
+        ? `Evidence markers are set for checks not selected in ${EVIDENCE_CHECKS_ENV_NAME}: ${unselectedMarkers.join(", ")}`
+        : null;
+  if (selectionError) {
+    return [
+      check("configuration", "fail", "invalid_configuration", selectionError)
+    ];
+  }
+
   const checks = [];
   for (const probe of runtimeProbes({
     token,
@@ -98,7 +124,16 @@ export async function runHostedHealthChecks(env, options = {}) {
   }
 
   for (const evidence of OPERATOR_EVIDENCE) {
-    checks.push(evidenceCheck(env, evidence));
+    checks.push(
+      selectedEvidence.has(evidence.name)
+        ? evidenceCheck(env, evidence)
+        : check(
+            evidence.name,
+            "not_run",
+            "not_selected",
+            `Add ${evidence.name} to ${EVIDENCE_CHECKS_ENV_NAME} to require this operator evidence.`
+          )
+    );
   }
 
   return checks;

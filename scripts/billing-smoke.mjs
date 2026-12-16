@@ -21,6 +21,12 @@ const REQUIRED_ENV_NAMES = [
   "STRIPE_BILLING_PORTAL_CONFIGURATION_ID"
 ];
 const COOKIE_ENV_NAME = "AGENT_OUTBOX_BILLING_SMOKE_COOKIE";
+const AUTHENTICATED_ENV_NAME = "AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED";
+const SESSION_CHECK_NAMES = [
+  "checkout_monthly",
+  "checkout_yearly",
+  "billing_portal_session"
+];
 
 /**
  * @param {{
@@ -59,53 +65,69 @@ export async function runBillingSmokeChecks(env, options = {}) {
     ];
   }
 
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  const authenticated = env.get(AUTHENTICATED_ENV_NAME)?.trim() ?? "";
+  const cookie = env.get(COOKIE_ENV_NAME)?.trim();
+  const selectionError = !["", "1"].includes(authenticated)
+    ? `${AUTHENTICATED_ENV_NAME} must be empty or 1.`
+    : cookie && !authenticated
+      ? `${COOKIE_ENV_NAME} is set without ${AUTHENTICATED_ENV_NAME}=1; select the authenticated checks or remove the cookie.`
+      : null;
+  if (selectionError) {
+    return [
+      check("configuration", "fail", "invalid_configuration", selectionError)
+    ];
+  }
+
   const baseUrl = env.get("APP_BASE_URL");
   const publicBaseUrl = env.get("PUBLIC_APP_BASE_URL");
-  const cookie = env.get(COOKIE_ENV_NAME)?.trim();
   const checks = [
     publicUrlCheck(baseUrl, publicBaseUrl),
     priceConfigCheck(env),
     portalConfigCheck(env)
   ];
 
-  if (!cookie) {
+  if (!authenticated) {
     checks.push(
-      check(
-        "checkout_sessions",
-        "action_required",
-        "clerk_session_cookie_required",
-        `${COOKIE_ENV_NAME} is required to create hosted Checkout sessions.`
-      ),
-      check(
-        "billing_portal_session",
-        "action_required",
-        "clerk_session_cookie_required",
-        `${COOKIE_ENV_NAME} is required to create a hosted Billing Portal session.`
+      ...SESSION_CHECK_NAMES.map((name) =>
+        check(
+          name,
+          "not_run",
+          "not_selected",
+          `Set ${AUTHENTICATED_ENV_NAME}=1 with ${COOKIE_ENV_NAME} to run authenticated no-charge session checks.`
+        )
       )
     );
-    return checks;
+  } else if (!cookie) {
+    checks.push(
+      ...SESSION_CHECK_NAMES.map((name) =>
+        check(
+          name,
+          "action_required",
+          "clerk_session_cookie_required",
+          `${COOKIE_ENV_NAME} is required to create hosted billing sessions.`
+        )
+      )
+    );
+  } else {
+    const send = options.fetchImpl ?? fetch;
+    const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+    // The yearly selection expires the known unpaid monthly session before
+    // replacement. Keep these requests sequential and never complete either URL.
+    checks.push(
+      await checkoutSessionCheck(send, baseUrl, cookie, "monthly", timeoutMs),
+      await checkoutSessionCheck(send, baseUrl, cookie, "yearly", timeoutMs),
+      await portalSessionCheck(send, baseUrl, cookie, timeoutMs)
+    );
   }
 
-  // The yearly selection expires the known unpaid monthly session before
-  // replacement. Keep these requests sequential and never complete either URL.
-  checks.push(
-    await checkoutSessionCheck(fetchImpl, baseUrl, cookie, "monthly", timeoutMs)
-  );
-  checks.push(
-    await checkoutSessionCheck(fetchImpl, baseUrl, cookie, "yearly", timeoutMs)
-  );
-  checks.push(await portalSessionCheck(fetchImpl, baseUrl, cookie, timeoutMs));
   checks.push(
     check(
       "live_completion",
-      "action_required",
-      "owner_approval_required",
-      "Full live completion requires an owner-approved no-charge or charge/refund protocol."
+      "not_run",
+      "owner_authorized_operation",
+      "Full live subscription completion is a separate owner-authorized operation."
     )
   );
-
   return checks;
 }
 
@@ -114,7 +136,7 @@ export async function runBillingSmokeChecks(env, options = {}) {
  * @param {string | undefined} publicBaseUrl
  */
 function publicUrlCheck(baseUrl, publicBaseUrl) {
-  if (baseUrl === publicBaseUrl && baseUrl?.startsWith("https://")) {
+  if (baseUrl === publicBaseUrl && isHttpsOrigin(baseUrl)) {
     return check(
       "public_urls",
       "pass",
@@ -127,7 +149,24 @@ function publicUrlCheck(baseUrl, publicBaseUrl) {
     "public_urls",
     "fail",
     "public_urls_mismatch",
-    "APP_BASE_URL and PUBLIC_APP_BASE_URL must match over HTTPS for hosted billing redirects."
+    "APP_BASE_URL and PUBLIC_APP_BASE_URL must be the same HTTPS origin for hosted billing redirects."
+  );
+}
+
+/**
+ * Mirrors the app's billing origin validation, restricted to HTTPS.
+ *
+ * @param {string | undefined} value
+ */
+function isHttpsOrigin(value) {
+  const url = URL.parse(value ?? "");
+  return (
+    url?.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash
   );
 }
 

@@ -142,11 +142,13 @@ Use [services/stripe.md](services/stripe.md) to check:
 Billing notification emails are not authoritative product state. Absence of an
 email is not proof that billing state is healthy.
 
-Run `make billing-smoke` with an operator-controlled billing smoke env file when
-debugging hosted Checkout or Billing Portal. Exit code `2` means the command did
-not observe a failure but still needs a valid Clerk session cookie, an active
-Stripe customer, or owner approval for full live completion. Do not treat a
-missing live charge as a failure unless a full-completion protocol was approved.
+Run `make billing-smoke` with an operator-controlled billing smoke env file that
+sets `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` when debugging hosted Checkout
+or Billing Portal. `action_required` without a failed check means the command
+still needs a valid Clerk session cookie or an active Stripe customer; see
+[Hosted Check Results](release.md#hosted-check-results). The command never runs
+full live completion; do not treat a missing live charge as a failure unless a
+full-completion protocol was approved.
 
 ## Database Or Storage Failure
 
@@ -177,9 +179,10 @@ and Sentry configuration.
 
 ## Hosted Health Action Required
 
-`make hosted-health` exits `2` when safe evidence is missing for quota, file
-path, audit-event, or abuse/cost checks. Use the named check in the JSON output
-to decide the next action:
+`make hosted-health` reports `action_required` when safe evidence is missing for
+a quota, file path, audit-event, or abuse/cost check selected by
+`AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS` in the env file. Use the named
+check in the JSON output to decide the next action:
 
 - provide a content-safe operator evidence marker;
 - run a smoke-safe product workflow that creates the evidence;

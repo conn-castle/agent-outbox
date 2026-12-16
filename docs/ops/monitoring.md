@@ -230,18 +230,20 @@ credentials. The command checks:
 - structured runtime error correlation returns a safe `error_id`.
 
 Use `make hosted-health` for the broader agent-run inspection required before
-release. It runs the smoke-safe runtime checks and reports `action_required` for
-quota, file path, audit-event, or abuse/cost evidence that cannot be checked
-without a safe operator-provided marker. Exit code `2` means no check failed,
-but the release or incident review still needs operator action.
+release. It runs the smoke-safe runtime checks. Quota, file path, audit-event,
+and abuse/cost evidence checks run only when selected and then report
+`action_required` without a safe operator-provided marker. See
+[Hosted Check Results](release.md#hosted-check-results) for reading the summary.
 
-Use `make billing-smoke` for hosted billing wiring checks. It is no-charge by
-default and must not replace hermetic unit, integration, or browser tests for
-billing behavior. With a valid Clerk session cookie, it verifies that the
-deployed app can create live Stripe-hosted Checkout sessions. Billing Portal
-session smoke additionally requires an existing Stripe customer fixture; without
-one it reports operator `action_required`. Full live completion remains an
-owner-approved billing operation.
+Use `make billing-smoke` for hosted billing wiring checks. It never charges and
+must not replace hermetic unit, integration, or browser tests for billing
+behavior. When authenticated checks are selected with a valid Clerk session
+cookie, it verifies that the deployed app can create live Stripe-hosted Checkout
+sessions. Billing Portal session smoke additionally requires an existing Stripe
+customer fixture; without one it reports operator `action_required`. Full live
+completion remains an owner-approved billing operation. The
+[release runbook](release.md) defines which checks are routine and how to select
+operator checks.
 
 ## Frontend Events
 

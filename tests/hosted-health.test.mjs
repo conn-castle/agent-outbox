@@ -128,6 +128,7 @@ test("hosted health CLI preserves env-file failures and summary output", async (
     const summary = {
       ok: false,
       action_required: false,
+      not_run: [],
       checks: [
         {
           name: "configuration",
@@ -307,9 +308,41 @@ test("hosted health reads explicit env file before runtime smoke fallback", () =
   }
 });
 
-test("hosted health returns action_required for unavailable safe evidence", async () => {
+const ALL_EVIDENCE = ["quota", "file_path", "audit_events", "abuse_cost"];
+
+test("hosted health rejects unknown checks and unselected markers before probing", async () => {
   const fake = healthFetch();
+  for (const overrides of [
+    { AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS: "quota,leaked-secret" },
+    { AGENT_OUTBOX_HOSTED_HEALTH_FILE_EVIDENCE: "checked" }
+  ]) {
+    const checks = await runHostedHealthChecks(baseEnv(overrides), {
+      fetchImpl: /** @type {any} */ (fake.fetch)
+    });
+    assert.equal(exitCodeForChecks(checks), 1);
+    assert.equal(checks[0].code, "invalid_configuration");
+    assert.match(checks[0].message, /HOSTED_HEALTH_EVIDENCE_CHECKS/);
+    assert.doesNotMatch(checks[0].message, /leaked-secret/);
+  }
+  assert.equal(fake.seenRequests.length, 0);
+});
+
+test("hosted health passes routine probes without operator evidence", async () => {
   const checks = await runHostedHealthChecks(baseEnv(), {
+    fetchImpl: /** @type {any} */ (healthFetch().fetch)
+  });
+  assert.equal(exitCodeForChecks(checks), 0);
+  const summary = checksSummary(checks);
+  assert.equal(summary.ok, true);
+  assert.deepEqual(summary.not_run, ALL_EVIDENCE);
+});
+
+test("hosted health requires only selected evidence", async () => {
+  const env = baseEnv({
+    AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS: " file_path "
+  });
+  const fake = healthFetch();
+  const checks = await runHostedHealthChecks(env, {
     fetchImpl: /** @type {any} */ (fake.fetch)
   });
   const summary = checksSummary(checks);
@@ -321,8 +354,9 @@ test("hosted health returns action_required for unavailable safe evidence", asyn
     checks
       .filter((entry) => entry.status === "action_required")
       .map((entry) => entry.name),
-    ["quota", "file_path", "audit_events", "abuse_cost"]
+    ["file_path"]
   );
+  assert.deepEqual(summary.not_run, ["quota", "audit_events", "abuse_cost"]);
   assert.equal(JSON.stringify(summary).includes("secret-smoke-token"), false);
   assert.ok(
     fake.seenRequests.some(
@@ -335,6 +369,7 @@ test("hosted health passes when canaries and operator evidence pass", async () =
   const fake = healthFetch();
   const checks = await runHostedHealthChecks(
     baseEnv({
+      AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS: ALL_EVIDENCE.join(","),
       AGENT_OUTBOX_HOSTED_HEALTH_QUOTA_EVIDENCE: "checked",
       AGENT_OUTBOX_HOSTED_HEALTH_FILE_EVIDENCE: "checked",
       AGENT_OUTBOX_HOSTED_HEALTH_AUDIT_EVIDENCE: "checked",
@@ -345,6 +380,7 @@ test("hosted health passes when canaries and operator evidence pass", async () =
 
   assert.equal(exitCodeForChecks(checks), 0);
   assert.equal(checksSummary(checks).ok, true);
+  assert.deepEqual(checksSummary(checks).not_run, []);
 });
 
 test("hosted health reports status when a JSON endpoint returns non-JSON", async () => {
