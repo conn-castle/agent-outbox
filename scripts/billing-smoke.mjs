@@ -22,6 +22,11 @@ const REQUIRED_ENV_NAMES = [
 ];
 const COOKIE_ENV_NAME = "AGENT_OUTBOX_BILLING_SMOKE_COOKIE";
 const AUTHENTICATED_ENV_NAME = "AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED";
+const SESSION_CHECK_NAMES = [
+  "checkout_monthly",
+  "checkout_yearly",
+  "billing_portal_session"
+];
 
 /**
  * @param {{
@@ -60,7 +65,7 @@ export async function runBillingSmokeChecks(env, options = {}) {
     ];
   }
 
-  const authenticated = env.get(AUTHENTICATED_ENV_NAME) ?? "";
+  const authenticated = env.get(AUTHENTICATED_ENV_NAME)?.trim() ?? "";
   const cookie = env.get(COOKIE_ENV_NAME)?.trim();
   const selectionError = !["", "1"].includes(authenticated)
     ? `${AUTHENTICATED_ENV_NAME} must be empty or 1.`
@@ -83,26 +88,24 @@ export async function runBillingSmokeChecks(env, options = {}) {
 
   if (!authenticated) {
     checks.push(
-      check(
-        "authenticated_sessions",
-        "not_run",
-        "not_selected",
-        `Set ${AUTHENTICATED_ENV_NAME}=1 with ${COOKIE_ENV_NAME} to run authenticated no-charge Checkout and Billing Portal checks.`
+      ...SESSION_CHECK_NAMES.map((name) =>
+        check(
+          name,
+          "not_run",
+          "not_selected",
+          `Set ${AUTHENTICATED_ENV_NAME}=1 with ${COOKIE_ENV_NAME} to run authenticated no-charge session checks.`
+        )
       )
     );
   } else if (!cookie) {
     checks.push(
-      check(
-        "checkout_sessions",
-        "action_required",
-        "clerk_session_cookie_required",
-        `${COOKIE_ENV_NAME} is required to create hosted Checkout sessions.`
-      ),
-      check(
-        "billing_portal_session",
-        "action_required",
-        "clerk_session_cookie_required",
-        `${COOKIE_ENV_NAME} is required to create a hosted Billing Portal session.`
+      ...SESSION_CHECK_NAMES.map((name) =>
+        check(
+          name,
+          "action_required",
+          "clerk_session_cookie_required",
+          `${COOKIE_ENV_NAME} is required to create hosted billing sessions.`
+        )
       )
     );
   } else {
@@ -133,7 +136,7 @@ export async function runBillingSmokeChecks(env, options = {}) {
  * @param {string | undefined} publicBaseUrl
  */
 function publicUrlCheck(baseUrl, publicBaseUrl) {
-  if (baseUrl === publicBaseUrl && baseUrl?.startsWith("https://")) {
+  if (baseUrl === publicBaseUrl && isHttpsOrigin(baseUrl)) {
     return check(
       "public_urls",
       "pass",
@@ -146,7 +149,24 @@ function publicUrlCheck(baseUrl, publicBaseUrl) {
     "public_urls",
     "fail",
     "public_urls_mismatch",
-    "APP_BASE_URL and PUBLIC_APP_BASE_URL must match over HTTPS for hosted billing redirects."
+    "APP_BASE_URL and PUBLIC_APP_BASE_URL must be the same HTTPS origin for hosted billing redirects."
+  );
+}
+
+/**
+ * Mirrors the app's billing origin validation, restricted to HTTPS.
+ *
+ * @param {string | undefined} value
+ */
+function isHttpsOrigin(value) {
+  const url = URL.parse(value ?? "");
+  return (
+    url?.protocol === "https:" &&
+    !url.username &&
+    !url.password &&
+    url.pathname === "/" &&
+    !url.search &&
+    !url.hash
   );
 }
 

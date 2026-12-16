@@ -153,7 +153,9 @@ test("billing smoke CLI reports env-file failures, summaries, and exit codes", a
     const routine = checksSummary(await runBillingSmokeChecks(baseEnv()));
     assert.equal(routine.ok, true);
     assert.deepEqual(routine.not_run, [
-      "authenticated_sessions",
+      "checkout_monthly",
+      "checkout_yearly",
+      "billing_portal_session",
       "live_completion"
     ]);
     assert.deepEqual(
@@ -302,7 +304,7 @@ test("billing smoke requires a Clerk session for authenticated checks", async ()
     checks
       .filter((entry) => entry.status === "action_required")
       .map((entry) => entry.name),
-    ["checkout_sessions", "billing_portal_session"]
+    ["checkout_monthly", "checkout_yearly", "billing_portal_session"]
   );
 });
 
@@ -364,17 +366,23 @@ test("billing smoke creates no-charge session checks without leaking cookie", as
 });
 
 test("billing smoke fails invalid hosted redirect configuration", async () => {
-  const checks = await runBillingSmokeChecks(
-    baseEnv({
-      PUBLIC_APP_BASE_URL: "http://localhost:38000"
-    })
-  );
+  for (const overrides of [
+    { PUBLIC_APP_BASE_URL: "http://localhost:38000" },
+    ...[
+      "http://app.agent-outbox.dev",
+      "https://",
+      "https://bad host",
+      "https://app.agent-outbox.dev/billing"
+    ].map((url) => ({ APP_BASE_URL: url, PUBLIC_APP_BASE_URL: url }))
+  ]) {
+    const checks = await runBillingSmokeChecks(baseEnv(overrides));
 
-  assert.equal(exitCodeForChecks(checks), 1);
-  assert.equal(
-    checks.find((entry) => entry.name === "public_urls")?.code,
-    "public_urls_mismatch"
-  );
+    assert.equal(exitCodeForChecks(checks), 1, JSON.stringify(overrides));
+    assert.equal(
+      checks.find((entry) => entry.name === "public_urls")?.code,
+      "public_urls_mismatch"
+    );
+  }
 });
 
 test("billing smoke preserves status for non-JSON endpoint responses", async () => {

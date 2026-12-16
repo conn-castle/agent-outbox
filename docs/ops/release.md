@@ -143,24 +143,34 @@ AGENT_OUTBOX_HOSTED_HEALTH_ENV_FILE=<production-health-env> make hosted-health
 AGENT_OUTBOX_BILLING_SMOKE_ENV_FILE=<production-billing-env> make billing-smoke
 ```
 
+### Hosted Check Results
+
 These routine hosted checks need no personal login, purchase, production test
 account, or manual evidence. `make hosted-health` runs the smoke-safe runtime
 probes and `make billing-smoke` verifies hosted billing configuration.
 Deterministic paid-flow behavior, including Checkout and Billing Portal session
 creation, webhooks, grace state, and paid file transfers, is covered by the
-hermetic suites in Release Check. Every routine check must pass: exit code `1`
-blocks the release. Exit code `0` means every check that ran passed; the JSON
-`not_run` list names what remains untested, so report those checks as untested,
-never as passed.
+hermetic suites in Release Check.
 
-Operator checks run only when explicitly selected in the env file:
-`AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS` selects hosted-health evidence
-markers and `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` selects the
+Read `make hosted-health` and `make billing-smoke` results from the JSON
+summary, not the `make` exit status: GNU Make exits `2` for any failing recipe,
+so it cannot distinguish a failed check from a missing operator prerequisite.
+`corepack pnpm run hosted-health` and `corepack pnpm run billing-smoke` preserve
+the script exit code shown below.
+
+- Any check with status `fail` (exit `1`) blocks the release.
+- `action_required: true` with no failed check (exit `2`) means a selected
+  operator check is missing its prerequisite; that check is unverified until the
+  prerequisite is supplied.
+- `ok: true` (exit `0`) means every check that ran passed. The `not_run` list
+  names what remains untested; report those checks as untested, never as passed.
+
+Operator checks run only when explicitly selected with unquoted values in the
+env file: `AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS` selects hosted-health
+evidence markers and `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` selects the
 authenticated [billing smoke](#billing-smoke) checks. An evidence marker or
 session cookie supplied without its selection fails configuration rather than
-being skipped. Exit code `2` means no check failed but a selected check is
-missing its prerequisite; that check is unverified until the prerequisite is
-supplied. A numbered release does not require these selections;
+being skipped. A numbered release does not require these selections;
 [owner acceptance](#owner-acceptance) decides when they are needed.
 
 ## CI Gates
@@ -556,16 +566,16 @@ not a feature-correctness test: hermetic unit, integration, and browser tests
 own billing behavior. The routine run verifies hosted billing configuration and
 reports the authenticated session checks and full live completion as `not_run`.
 
-Setting `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` selects authenticated
-no-charge checks that verify the deployed app can reach Clerk-authenticated
-billing routes and create Stripe-hosted sessions with live provider
-configuration. They require a valid Clerk session cookie in
+Setting `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` in the billing smoke env
+file selects authenticated no-charge checks that verify the deployed app can
+reach Clerk-authenticated billing routes and create Stripe-hosted sessions with
+live provider configuration. They require a valid Clerk session cookie in
 `AGENT_OUTBOX_BILLING_SMOKE_COOKIE` and create hosted Checkout sessions without
 completing payment. Billing Portal smoke also requires the smoke account to have
 an existing Stripe customer id. A missing cookie, an invalid session, or
 `active_stripe_customer_required` is reported as `action_required`, not as a
-feature-test failure. When every selected check passes, the command exits `0`
-without a purchase.
+feature-test failure. When every selected check passes, the summary reports
+`ok: true` without a purchase.
 
 The command never runs full live billing completion. That separate operation
 requires owner approval for:

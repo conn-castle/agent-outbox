@@ -104,7 +104,7 @@ export async function runHostedHealthChecks(env, options = {}) {
   ).map((evidence) => evidence.envName);
   const selectionError =
     unknownEvidence.length > 0
-      ? `${EVIDENCE_CHECKS_ENV_NAME} has unknown checks: ${unknownEvidence.join(", ")}. Allowed: ${evidenceNames.join(", ")}`
+      ? `${EVIDENCE_CHECKS_ENV_NAME} contains unknown check names. Allowed: ${evidenceNames.join(", ")}`
       : unselectedMarkers.length > 0
         ? `Evidence markers are set for checks not selected in ${EVIDENCE_CHECKS_ENV_NAME}: ${unselectedMarkers.join(", ")}`
         : null;

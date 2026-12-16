@@ -313,7 +313,7 @@ const ALL_EVIDENCE = ["quota", "file_path", "audit_events", "abuse_cost"];
 test("hosted health rejects unknown checks and unselected markers before probing", async () => {
   const fake = healthFetch();
   for (const overrides of [
-    { AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS: "quota,files" },
+    { AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS: "quota,leaked-secret" },
     { AGENT_OUTBOX_HOSTED_HEALTH_FILE_EVIDENCE: "checked" }
   ]) {
     const checks = await runHostedHealthChecks(baseEnv(overrides), {
@@ -322,6 +322,7 @@ test("hosted health rejects unknown checks and unselected markers before probing
     assert.equal(exitCodeForChecks(checks), 1);
     assert.equal(checks[0].code, "invalid_configuration");
     assert.match(checks[0].message, /HOSTED_HEALTH_EVIDENCE_CHECKS/);
+    assert.doesNotMatch(checks[0].message, /leaked-secret/);
   }
   assert.equal(fake.seenRequests.length, 0);
 });

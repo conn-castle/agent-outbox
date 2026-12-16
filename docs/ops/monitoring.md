@@ -232,8 +232,8 @@ credentials. The command checks:
 Use `make hosted-health` for the broader agent-run inspection required before
 release. It runs the smoke-safe runtime checks. Quota, file path, audit-event,
 and abuse/cost evidence checks run only when selected and then report
-`action_required` without a safe operator-provided marker. Exit code `2` means
-no check failed, but a selected check still needs operator action.
+`action_required` without a safe operator-provided marker. See
+[Hosted Check Results](release.md#hosted-check-results) for reading the summary.
 
 Use `make billing-smoke` for hosted billing wiring checks. It never charges and
 must not replace hermetic unit, integration, or browser tests for billing

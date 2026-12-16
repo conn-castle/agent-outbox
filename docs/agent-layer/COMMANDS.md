@@ -243,10 +243,9 @@ path, audit-event, and abuse/cost operator evidence checks run only when named
 in `AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS` in the env file; a selected
 check requires its content-safe `AGENT_OUTBOX_HOSTED_HEALTH_*_EVIDENCE` marker
 or returns `action_required`, unselected checks are listed in `not_run`, and a
-marker for an unselected check fails configuration. Exit code `0`
-means every check that ran passed, `1` means at least one check failed, and `2`
-means no check failed but a selected check needs operator action. The command
-must not print secret values.
+marker for an unselected check fails configuration. Read results as described
+in [Hosted Check Results](../ops/release.md#hosted-check-results); `make` exits
+`2` for any failing run. The command must not print secret values.
 
 - Hosted billing smoke check
 
@@ -264,9 +263,9 @@ selection) to create monthly/yearly Checkout sessions
 and a Billing Portal session without completing payment. Full live completion
 that creates subscription, charge, refund, cancellation, or downgrade state is
 a separate owner-approved operation the command never runs; it is always listed
-in `not_run`. Exit code `0` means every check that ran passed, `1` means at
-least one check failed, and `2` means no check failed but a selected check needs
-operator action. The command must not print cookies or secret values.
+in `not_run`. Read results as described in
+[Hosted Check Results](../ops/release.md#hosted-check-results); `make` exits `2`
+for any failing run. The command must not print cookies or secret values.
 
 - Single local and CI verification gate
 
