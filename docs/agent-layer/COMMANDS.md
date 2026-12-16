@@ -239,11 +239,14 @@ is serving `APP_BASE_URL`. Notes: Reads `AGENT_OUTBOX_HOSTED_HEALTH_ENV_FILE`,
 then `AGENT_OUTBOX_RUNTIME_SMOKE_ENV_FILE`, then root `.env`. Runs smoke-safe
 hosted checks for app/auth reachability, caller API auth, database canary,
 scheduled cleanup canary, structured logs, and Sentry suppression. Quota, file
-path, audit-event, and abuse/cost checks require content-safe operator evidence
-markers (`AGENT_OUTBOX_HOSTED_HEALTH_*_EVIDENCE`) or return
-`action_required`. Exit code `0` means all checks passed, `1` means at least one
-check failed, and `2` means no check failed but operator action is required.
-The command must not print secret values.
+path, audit-event, and abuse/cost operator evidence checks run only when named
+in `AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS` in the env file; a selected
+check requires its content-safe `AGENT_OUTBOX_HOSTED_HEALTH_*_EVIDENCE` marker
+or returns `action_required`, unselected checks are listed in `not_run`, and a
+marker for an unselected check fails configuration. Exit code `0`
+means every check that ran passed, `1` means at least one check failed, and `2`
+means no check failed but a selected check needs operator action. The command
+must not print secret values.
 
 - Hosted billing smoke check
 
@@ -254,14 +257,16 @@ make billing-smoke
 Run from: repo root Prerequisites: `make setup` has completed and a hosted app
 is serving `APP_BASE_URL`. Notes: Reads `AGENT_OUTBOX_BILLING_SMOKE_ENV_FILE`,
 then `AGENT_OUTBOX_RUNTIME_SMOKE_ENV_FILE`, then root `.env`. Verifies hosted
-billing configuration and, when `AGENT_OUTBOX_BILLING_SMOKE_COOKIE` contains a
-valid operator-provided Clerk session cookie, creates monthly/yearly Checkout
-sessions and a Billing Portal session without completing payment. Full live
-completion that creates subscription, charge, refund, cancellation, or downgrade
-state requires a separate owner-approved protocol and is reported as
-`action_required` by default. Exit code `0` means all checks passed, `1` means
-at least one check failed, and `2` means no check failed but operator action is
-required. The command must not print cookies or secret values.
+billing configuration. With `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` in the
+env file, it also uses the operator-provided Clerk session cookie in
+`AGENT_OUTBOX_BILLING_SMOKE_COOKIE` (which fails configuration without that
+selection) to create monthly/yearly Checkout sessions
+and a Billing Portal session without completing payment. Full live completion
+that creates subscription, charge, refund, cancellation, or downgrade state is
+a separate owner-approved operation the command never runs; it is always listed
+in `not_run`. Exit code `0` means every check that ran passed, `1` means at
+least one check failed, and `2` means no check failed but a selected check needs
+operator action. The command must not print cookies or secret values.
 
 - Single local and CI verification gate
 

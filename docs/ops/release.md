@@ -143,10 +143,25 @@ AGENT_OUTBOX_HOSTED_HEALTH_ENV_FILE=<production-health-env> make hosted-health
 AGENT_OUTBOX_BILLING_SMOKE_ENV_FILE=<production-billing-env> make billing-smoke
 ```
 
-`make hosted-health` and `make billing-smoke` return exit code `2` when no check
-failed but safe operator evidence or owner action is still required. Treat that
-as a release blocker unless the owner explicitly accepts the missing evidence
-for the release window.
+These routine hosted checks need no personal login, purchase, production test
+account, or manual evidence. `make hosted-health` runs the smoke-safe runtime
+probes and `make billing-smoke` verifies hosted billing configuration.
+Deterministic paid-flow behavior, including Checkout and Billing Portal session
+creation, webhooks, grace state, and paid file transfers, is covered by the
+hermetic suites in Release Check. Every routine check must pass: exit code `1`
+blocks the release. Exit code `0` means every check that ran passed; the JSON
+`not_run` list names what remains untested, so report those checks as untested,
+never as passed.
+
+Operator checks run only when explicitly selected in the env file:
+`AGENT_OUTBOX_HOSTED_HEALTH_EVIDENCE_CHECKS` selects hosted-health evidence
+markers and `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` selects the
+authenticated [billing smoke](#billing-smoke) checks. An evidence marker or
+session cookie supplied without its selection fails configuration rather than
+being skipped. Exit code `2` means no check failed but a selected check is
+missing its prerequisite; that check is unverified until the prerequisite is
+supplied. A numbered release does not require these selections;
+[owner acceptance](#owner-acceptance) decides when they are needed.
 
 ## CI Gates
 
@@ -536,20 +551,24 @@ evidence.
 
 ## Billing Smoke
 
-`make billing-smoke` is no-charge by default. It is a production/provider wiring
-check, not a feature-correctness test: hermetic unit, integration, and browser
-tests own billing behavior, while hosted smoke verifies that the deployed app
-can reach Clerk-authenticated billing routes and Stripe-hosted session creation
-with live provider configuration.
+`make billing-smoke` never charges. It is a production/provider wiring check,
+not a feature-correctness test: hermetic unit, integration, and browser tests
+own billing behavior. The routine run verifies hosted billing configuration and
+reports the authenticated session checks and full live completion as `not_run`.
 
-With a valid Clerk session cookie in the billing smoke env file, the command can
-create hosted Checkout sessions without completing payment. Billing Portal smoke
-also requires the smoke account to have an existing Stripe customer id; if the
-production fixture has no customer and the available Stripe operator credentials
-cannot create one, treat `active_stripe_customer_required` as explicit
-`action_required`, not as feature-test failure.
+Setting `AGENT_OUTBOX_BILLING_SMOKE_AUTHENTICATED=1` selects authenticated
+no-charge checks that verify the deployed app can reach Clerk-authenticated
+billing routes and create Stripe-hosted sessions with live provider
+configuration. They require a valid Clerk session cookie in
+`AGENT_OUTBOX_BILLING_SMOKE_COOKIE` and create hosted Checkout sessions without
+completing payment. Billing Portal smoke also requires the smoke account to have
+an existing Stripe customer id. A missing cookie, an invalid session, or
+`active_stripe_customer_required` is reported as `action_required`, not as a
+feature-test failure. When every selected check passes, the command exits `0`
+without a purchase.
 
-Full live billing completion requires owner approval for:
+The command never runs full live billing completion. That separate operation
+requires owner approval for:
 
 - smoke account;
 - non-charging mechanism or real charge/refund path;
@@ -656,7 +675,9 @@ version through a pull request and dispatch a new numbered production release.
 
 Before a broader launch, the owner must accept:
 
-- unresolved hosted-health or billing-smoke `action_required` items;
+- which hosted-health operator evidence and authenticated billing smoke checks
+  to select, and any that remain `action_required` or `not_run`, including full
+  live billing completion;
 - Sentry source-map limitation for Next-routed Worker frames (see
   [Sentry Source Maps](services/sentry.md#source-maps));
 - final branch-protection and production-environment rules;

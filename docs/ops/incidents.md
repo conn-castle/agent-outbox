@@ -81,8 +81,8 @@ service incident.
 - Use Stripe webhook delivery logs through
   [services/stripe.md](services/stripe.md) first.
 - Check app logs for webhook signature or handler failures.
-- Run `make billing-smoke` only in its no-charge default mode unless the owner
-  approves a full live completion protocol.
+- Run only the no-charge `make billing-smoke`; full live completion is a
+  separate operation that requires an owner-approved protocol.
 - Stripe billing state is account-scoped, not seat- or caller-scoped.
 - Apply the grace behavior documented in
   [../architecture.md](../architecture.md) before enforcing lower-tier limits.

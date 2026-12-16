@@ -21,12 +21,12 @@ that are not already proven in this repository.
 - Verify account mode before inspecting production.
 - Use the Stripe CLI for billing object inspection, webhook delivery checks,
   event inspection, and API log tailing.
-- Use `make billing-smoke` for no-charge hosted billing wiring checks. The
-  command requires a valid operator-provided Clerk session cookie before it can
-  create hosted Checkout sessions. Billing Portal smoke also requires an
-  existing Stripe customer fixture and returns `action_required` when the smoke
-  account has no customer. Full live completion is a separate owner-approved
-  billing operation.
+- Use `make billing-smoke` for no-charge hosted billing wiring checks. Its
+  selected authenticated checks require a valid operator-provided Clerk session
+  cookie before they can create hosted Checkout sessions. Billing Portal smoke
+  also requires an existing Stripe customer fixture and returns
+  `action_required` when the smoke account has no customer. Full live completion
+  is a separate owner-approved billing operation.
 - Use read-only checks first when debugging checkout, webhook, portal,
   cancellation, downgrade, or grace behavior.
 - Local/test-mode PR verification must cover successful checkout,
