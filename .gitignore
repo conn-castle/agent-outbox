@@ -28,15 +28,16 @@ tmp/
 /grove/pin_gc_orphans.json
 
 # >>> agent-layer
-# Template hash: da23abb33a9153dcd5b73f5758249e2c97e3c28a69519060d8d1cacd730f1847
+# Template hash: f4e8d092a8db377756b00e236c114ccc3ade8061373980a4689c5948a879b9b2
 # Managed by Agent Layer. To customize, edit .agent-layer/gitignore.block
 # and re-run `al sync` to apply changes.
 
 # Optional: keep uncommented to ignore .agent-layer/ config.
 # /.agent-layer/
-# Optional: uncomment to ignore docs/agent-layer/ project memory.
-# Edit .agent-layer/gitignore.block (not .gitignore) to change this entry.
-# /docs/agent-layer/
+# Keep working and cache ignored even when .agent-layer/ is tracked (no trailing
+# slash so symlinks in linked Git worktrees are ignored as well as directories).
+/.agent-layer/working
+/.agent-layer/cache
 
 # Agent Layer-generated instruction shims
 /AGENTS.md
