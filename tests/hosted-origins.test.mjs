@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import robots from "../app/robots.ts";
+import sitemap from "../app/sitemap.ts";
 import {
   classifyHost,
   hrefOnOrigin,
@@ -99,4 +101,30 @@ test("hosted origins keep the marketing page on the website root", () => {
     hrefOnOrigin("website", "/#installation", "app.agent-outbox.dev"),
     `${SYSTEM_CONTRACT.hostedWebsiteBaseUrl}/#installation`
   );
+});
+
+test("crawler metadata lists only public website pages", () => {
+  assert.deepEqual(
+    sitemap().map(({ url }) => url),
+    [
+      "https://agent-outbox.dev/",
+      "https://agent-outbox.dev/docs/api",
+      "https://agent-outbox.dev/docs/api/concepts",
+      "https://agent-outbox.dev/docs/api/capabilities",
+      "https://agent-outbox.dev/docs/api/ui",
+      "https://agent-outbox.dev/docs/api/reliability",
+      "https://agent-outbox.dev/docs/api/reference",
+      "https://agent-outbox.dev/contact",
+      "https://agent-outbox.dev/privacy-policy",
+      "https://agent-outbox.dev/terms-of-service"
+    ]
+  );
+  assert.deepEqual(robots(), {
+    rules: {
+      userAgent: "*",
+      allow: "/",
+      disallow: "/api/ /human/ /caller/ /sign-in /sign-up /sign-out".split(" ")
+    },
+    sitemap: "https://agent-outbox.dev/sitemap.xml"
+  });
 });
