@@ -103,28 +103,25 @@ test("hosted origins keep the marketing page on the website root", () => {
   );
 });
 
-test("crawler metadata lists only public website pages", () => {
+test("crawler metadata exposes only public website pages", () => {
+  const pages =
+    "/ /docs/api /docs/api/concepts /docs/api/capabilities /docs/api/ui /docs/api/reliability /docs/api/reference /contact /privacy-policy /terms-of-service";
+  const privatePaths =
+    "/human /human/storyboard /caller/connect/approve /upgrade /sign-in /sign-up /sign-out /api/input/send";
   assert.deepEqual(
     sitemap().map(({ url }) => url),
-    [
-      "https://agent-outbox.dev/",
-      "https://agent-outbox.dev/docs/api",
-      "https://agent-outbox.dev/docs/api/concepts",
-      "https://agent-outbox.dev/docs/api/capabilities",
-      "https://agent-outbox.dev/docs/api/ui",
-      "https://agent-outbox.dev/docs/api/reliability",
-      "https://agent-outbox.dev/docs/api/reference",
-      "https://agent-outbox.dev/contact",
-      "https://agent-outbox.dev/privacy-policy",
-      "https://agent-outbox.dev/terms-of-service"
-    ]
+    pages.split(" ").map((path) => `https://agent-outbox.dev${path}`)
   );
-  assert.deepEqual(robots(), {
-    rules: {
-      userAgent: "*",
-      allow: "/",
-      disallow: "/api/ /human/ /caller/ /sign-in /sign-up /sign-out".split(" ")
-    },
-    sitemap: "https://agent-outbox.dev/sitemap.xml"
-  });
+
+  const { rules, sitemap: sitemapUrl } = robots();
+  assert.equal(sitemapUrl, "https://agent-outbox.dev/sitemap.xml");
+  assert.ok(!Array.isArray(rules) && rules.userAgent === "*");
+  // Without wildcards, a robots.txt rule matches every path it prefixes.
+  const blocked = (/** @type {string} */ path) =>
+    [rules.disallow ?? []].flat().some((rule) => path.startsWith(rule));
+  assert.deepEqual(pages.split(" ").filter(blocked), []);
+  assert.deepEqual(
+    privatePaths.split(" ").filter(blocked),
+    privatePaths.split(" ")
+  );
 });

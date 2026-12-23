@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 
+import { APP_PREFIXES } from "../src/shared/hosted-origins.ts";
 import { SYSTEM_CONTRACT } from "../src/shared/system-contract.ts";
 
 export default function robots(): MetadataRoute.Robots {
@@ -7,14 +8,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: [
-        "/api/",
-        "/human/",
-        "/caller/",
-        "/sign-in",
-        "/sign-up",
-        "/sign-out"
-      ]
+      disallow: APP_PREFIXES
     },
     sitemap: new URL("/sitemap.xml", SYSTEM_CONTRACT.hostedWebsiteBaseUrl).href
   };

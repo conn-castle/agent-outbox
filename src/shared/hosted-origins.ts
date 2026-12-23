@@ -9,7 +9,8 @@ const WEBSITE_PREFIXES = [
   "/terms-of-service"
 ];
 
-const APP_PREFIXES = [
+// robots.txt also disallows these prefixes for crawlers.
+export const APP_PREFIXES = [
   "/human",
   "/sign-in",
   "/sign-up",
