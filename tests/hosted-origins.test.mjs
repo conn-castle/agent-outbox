@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import robots from "../app/robots.ts";
+import sitemap from "../app/sitemap.ts";
 import {
   classifyHost,
   hrefOnOrigin,
@@ -98,5 +100,28 @@ test("hosted origins keep the marketing page on the website root", () => {
   assert.equal(
     hrefOnOrigin("website", "/#installation", "app.agent-outbox.dev"),
     `${SYSTEM_CONTRACT.hostedWebsiteBaseUrl}/#installation`
+  );
+});
+
+test("crawler metadata exposes only public website pages", () => {
+  const pages =
+    "/ /docs/api /docs/api/concepts /docs/api/capabilities /docs/api/ui /docs/api/reliability /docs/api/reference /contact /privacy-policy /terms-of-service";
+  const privatePaths =
+    "/human /human/storyboard /caller/connect/approve /upgrade /sign-in /sign-up /sign-out /api/input/send";
+  assert.deepEqual(
+    sitemap().map(({ url }) => url),
+    pages.split(" ").map((path) => `https://agent-outbox.dev${path}`)
+  );
+
+  const { rules, sitemap: sitemapUrl } = robots();
+  assert.equal(sitemapUrl, "https://agent-outbox.dev/sitemap.xml");
+  assert.ok(!Array.isArray(rules) && rules.userAgent === "*");
+  // Without wildcards, a robots.txt rule matches every path it prefixes.
+  const blocked = (/** @type {string} */ path) =>
+    [rules.disallow ?? []].flat().some((rule) => path.startsWith(rule));
+  assert.deepEqual(pages.split(" ").filter(blocked), []);
+  assert.deepEqual(
+    privatePaths.split(" ").filter(blocked),
+    privatePaths.split(" ")
   );
 });
