@@ -52,6 +52,7 @@ enabled = false
 enabled = false
 
 [agents.grok]
+local_config_dir = true
 disable_memory = true # force --no-memory / GROK_MEMORY=0
 enabled = true
 model = "grok-4.7"
